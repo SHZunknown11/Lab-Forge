@@ -43,6 +43,26 @@ screenshots and learning outcomes, laid out the way your college wants it.
 - **Understand it, don't just submit it.** "Explain this code" walks through
   each program and offers likely viva questions with answers.
 
+## Download
+
+Every version is on the [Releases page](https://github.com/SHZunknown11/Lab-Forge/releases/latest):
+
+- **`labforge-vX.Y.Z.zip`**: the source with the web app already built. Unzip it and
+  follow "Run it locally" below (you can skip the `npm` step). A `.sha256` file is
+  next to it to check the download.
+- **Docker image**: everything student programs need, in one image:
+
+  ```powershell
+  docker run -p 7860:7860 --env-file .env ghcr.io/shzunknown11/lab-forge:latest
+  ```
+
+  Then open http://localhost:7860.
+
+Either way, copy `.env.example` to `.env` and add at least one free AI key. No keys
+come with any download. Maintainers publish a release by pushing a version tag
+(`git tag v0.1.0; git push origin v0.1.0`); `.github/workflows/release.yml` runs the
+tests, then builds and uploads both.
+
 ## Run it locally
 
 Requirements: Python 3.11+, Node 20+, a JDK, Google Chrome (for page and React
