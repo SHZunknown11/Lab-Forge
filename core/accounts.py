@@ -38,6 +38,8 @@ import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
+
+from core.redact import redact_obj
 from typing import Iterator
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -698,7 +700,7 @@ class Accounts:
     def flag(self, flag_id: str, job: str, kind: str, reason: str, data: dict, user: dict | None = None) -> None:
         """Keep a copy of a session that had a problem. The same id replaces the older copy."""
         now = time.time()
-        body = json.dumps(_trim(data), ensure_ascii=False)
+        body = json.dumps(redact_obj(_trim(data)), ensure_ascii=False)
         with self._db() as conn:
             conn.execute(
                 "INSERT INTO lf_flags (id, ts, user_id, email, job, kind, reason, data) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) "

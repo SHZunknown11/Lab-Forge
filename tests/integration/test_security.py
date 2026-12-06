@@ -213,7 +213,6 @@ def test_content_can_be_reported(client):
 
 @needs_java
 def test_explanations_are_cached_by_code(client, monkeypatch):
-    from apps.api import main
     from core.schemas import AIExplain
 
     calls = []
@@ -224,7 +223,9 @@ def test_explanations_are_cached_by_code(client, monkeypatch):
             return AIExplain(summary="Reads a number.", steps=["Scanner reads input"],
                              viva=[{"q": "What is Scanner?", "a": "A class that reads input."}])
 
-    monkeypatch.setattr(main, "get_provider", lambda: P())
+    from apps.api.routes import reports
+
+    monkeypatch.setattr(reports, "get_provider", lambda: P())
     events = draft(client)
     job, task = events[0]["job"], events[-1]["draft"]["tasks"][0]
     first = client.post(f"/api/jobs/{job}/explain", json={"index": 0, "task": task}, headers=CID).json()
@@ -278,7 +279,9 @@ def test_pages_get_their_own_title_and_a_nonce(monkeypatch):
     page = ('<!doctype html><html><head><title>x</title><meta name="description" content="d" />'
             '<meta property="og:title" content="t" /><meta property="og:description" content="o" /></head>'
             '<body><script type="module" src="/assets/a.js"></script></body></html>')
-    monkeypatch.setattr(main, "_index_template", lambda: page)
+    from apps.api.routes import site
+
+    monkeypatch.setattr(site, "_index_template", lambda: page)
     scope = {"type": "http", "headers": [(b"host", b"labforge.example")], "path": "/privacy", "scheme": "https",
              "server": ("labforge.example", 443), "query_string": b"", "method": "GET"}
     res = main.render_index(Request(scope), "/privacy")
@@ -348,8 +351,10 @@ def test_pages_carry_structured_data_and_prerendered_text(monkeypatch, tmp_path)
     (tmp_path / "prerender" / "faq.html").write_text("<h1>Frequently asked questions</h1>")
     (tmp_path / "prerender" / "seo.json").write_text(json.dumps({"faq": [{"q": "Who made LabForge?",
                                                                            "a": "Mohammad Taha."}]}))
-    monkeypatch.setattr(main, "DIST", tmp_path)
-    monkeypatch.setattr(main, "_index_template", lambda: page)
+    from apps.api.routes import site
+
+    monkeypatch.setattr(site, "DIST", tmp_path)
+    monkeypatch.setattr(site, "_index_template", lambda: page)
     main._seo.cache_clear()
     main._prerendered.cache_clear()
     scope = {"type": "http", "headers": [(b"host", b"labforge.example")], "path": "/faq", "scheme": "https",
@@ -375,3 +380,52 @@ def test_llms_txt_robots_and_sitemap_name_the_maker(client, monkeypatch):
     assert "User-agent: GPTBot" in robots and "User-agent: ClaudeBot" in robots and "Disallow: /api/" in robots
     assert "https://labforge.example/mohammad-taha" in client.get("/sitemap.xml").text
     assert "Mohammad Taha" in client.get("/humans.txt").text
+
+
+# ── the admin key can't be guessed ─────────────────────────────────
+
+def test_wrong_admin_keys_lock_out_that_address(client, monkeypatch):
+    from apps.api import deps
+
+    monkeypatch.setenv("LABFORGE_ADMIN_TOKEN", "the-right-key-0123456789abcdef")
+    right = {"X-Admin-Token": "the-right-key-0123456789abcdef"}
+    assert client.get("/api/admin/status", headers=right).status_code == 200
+    tries, _ = deps.ADMIN_FAILS
+    for n in range(tries):
+        assert client.get("/api/admin/status", headers={"X-Admin-Token": f"guess-{n}"}).status_code == 404
+    # After too many wrong keys from one address, even the right key is refused there for the hour.
+    assert client.get("/api/admin/status", headers=right).status_code == 404
+    assert client.get("/api/health").status_code == 200  # ordinary visitors from it are unaffected
+
+
+def test_errors_in_the_activity_log_never_hold_a_key(monkeypatch, tmp_path):
+    from core.activity import ActivityLog
+
+    monkeypatch.setenv("GROQ_API_KEY", "gsk-like-but-custom-value-123456")
+    log = ActivityLog(db_url="", path=tmp_path / "a.jsonl")
+    log.record("draft", "ab" * 16, error="groq said no to gsk-like-but-custom-value-123456",
+               tasks=[{"output": "token=abc123secret", "status": "failed"}])
+    log.flush()
+    text = (tmp_path / "a.jsonl").read_text(encoding="utf-8")
+    assert "gsk-like-but-custom-value-123456" not in text and "abc123secret" not in text
+
+
+def test_one_request_with_a_wrong_key_counts_once(client, monkeypatch):
+    from apps.api import deps, main
+
+    monkeypatch.setenv("LABFORGE_ADMIN_TOKEN", "the-right-key-0123456789abcdef")
+    draft(client, headers={**CID, "X-Admin-Token": "wrong"})  # asks "is this the owner?" several times
+    tries, window = deps.ADMIN_FAILS
+    assert main.limiter.remaining("ip:testclient", "admin_fail", tries, window) == tries - 1
+
+
+def test_an_expired_panel_key_is_not_a_guess(client, monkeypatch):
+    from apps.api import deps, main
+
+    monkeypatch.setenv("LABFORGE_ADMIN_TOKEN", "the-right-key-0123456789abcdef")
+    for _ in range(deps.ADMIN_FAILS[0] + 2):
+        assert client.get("/api/admin/status", headers={"X-Admin-Token": "tgs.expired.x"}).status_code == 404
+    tries, window = deps.ADMIN_FAILS
+    assert main.limiter.remaining("ip:testclient", "admin_fail", tries, window) == tries
+    assert client.get("/api/admin/status",
+                      headers={"X-Admin-Token": "the-right-key-0123456789abcdef"}).status_code == 200
