@@ -1,0 +1,102 @@
+name: Release
+
+# Push a version tag to publish a download:
+#   git tag v0.1.0 && git push origin v0.1.0
+# The tests run first. Then a GitHub Release gets a ready-to-run zip (source + built web app)
+# with its checksum, and a Docker image goes to the GitHub Container Registry.
+# Only tracked files are packed (git archive), so .env and local data can never be included.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  bundle:
+    name: Zip for download
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/frontend/package-lock.json
+      - name: Build the web app
+        working-directory: apps/frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Pack
+        run: |
+          name="labforge-${GITHUB_REF_NAME}"
+          git archive --format=tar --prefix="${name}/" HEAD | tar -x
+          mkdir -p "${name}/apps/frontend"
+          cp -r apps/frontend/dist "${name}/apps/frontend/dist"
+          zip -qr "${name}.zip" "${name}"
+          sha256sum "${name}.zip" > "${name}.zip.sha256"
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name="labforge-${GITHUB_REF_NAME}"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_REF_NAME#v}"
+          cat > notes.md <<EOF
+          ## Download
+
+          - **${name}.zip**: the source with the web app already built. Unzip it and follow
+            "Run it locally" in README.md (no Node needed to serve the page).
+          - **Docker**: \`docker run -p 7860:7860 --env-file .env ${image}\`, then open http://localhost:7860
+
+          Copy \`.env.example\` to \`.env\` and add at least one free AI key (for example GEMINI_API_KEY).
+          No keys are included in any download.
+          EOF
+          gh release create "$GITHUB_REF_NAME" "${name}.zip" "${name}.zip.sha256" \
+            --title "LabForge ${GITHUB_REF_NAME}" --notes-file notes.md --generate-notes --verify-tag
+
+  image:
+    name: Docker image
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=raw,value=latest
+          labels: |
+            org.opencontainers.image.title=LabForge
+            org.opencontainers.image.description=Free AI lab report generator that runs your code and shows its real output
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
