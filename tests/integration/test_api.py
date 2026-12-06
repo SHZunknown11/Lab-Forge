@@ -85,7 +85,7 @@ def test_empty_sheet_is_refused(client):
 
 
 def test_client_ip_ignores_spoofed_forwarded_for(monkeypatch):
-    from apps.api import main
+    from apps.api import deps as main
 
     class Req:
         headers = {"x-forwarded-for": "6.6.6.6, 203.0.113.9"}
@@ -110,13 +110,13 @@ def test_activity_log_shows_who_made_the_report(client, monkeypatch, tmp_path):
     from core.activity import ActivityLog
 
     monkeypatch.setenv("LABFORGE_LOG_PERSONAL", "1")  # the owner opted in to names and UIDs
-    monkeypatch.setattr(main, "activity", ActivityLog(db_url="", path=tmp_path / "activity.jsonl"))
+    monkeypatch.setattr(main.services, "activity", ActivityLog(db_url="", path=tmp_path / "activity.jsonl"))
     monkeypatch.setenv("LABFORGE_ADMIN_TOKEN", "secret-key")
     events = draft(client)
     job, done = events[0]["job"], events[-1]
     fields = [{"label": "Student Name", "value": "Asha"}, {"label": "UID", "value": "24BCS1"}]
     client.post(f"/api/jobs/{job}/render", json={"draft": done["draft"], "fields": fields, "template": "plain", "pdf": False})
-    main.activity.flush()
+    main.services.activity.flush()
 
     assert client.get("/api/admin/activity").status_code == 404
     assert client.get("/api/admin/activity", headers={"X-Admin-Token": "wrong"}).status_code == 404
@@ -130,7 +130,7 @@ def test_feedback_is_logged_and_shown_in_the_panel(client, monkeypatch, tmp_path
     from apps.api import main
     from core.activity import ActivityLog
 
-    monkeypatch.setattr(main, "activity", ActivityLog(db_url="", path=tmp_path / "activity.jsonl"))
+    monkeypatch.setattr(main.services, "activity", ActivityLog(db_url="", path=tmp_path / "activity.jsonl"))
     monkeypatch.setenv("LABFORGE_ADMIN_TOKEN", "secret-key")
     job = "ab" * 16
     assert client.post(f"/api/jobs/{job}/feedback", json={"rating": "meh"}).status_code == 422
@@ -138,7 +138,7 @@ def test_feedback_is_logged_and_shown_in_the_panel(client, monkeypatch, tmp_path
     res = client.post(f"/api/jobs/{job}/feedback",
                       json={"rating": "down", "reasons": ["Output missing"], "comment": "Hard had no screenshot"})
     assert res.status_code == 200
-    main.activity.flush()
+    main.services.activity.flush()
     report = client.get("/api/admin/activity", headers={"X-Admin-Token": "secret-key"}).json()["reports"][0]
     assert report["feedback"]["rating"] == "down" and report["feedback"]["reasons"] == ["Output missing"]
 
@@ -147,7 +147,7 @@ def test_requests_with_the_admin_key_are_not_logged(client, monkeypatch, tmp_pat
     from apps.api import main
     from core.activity import ActivityLog
 
-    monkeypatch.setattr(main, "activity", ActivityLog(db_url="", path=tmp_path / "activity.jsonl"))
+    monkeypatch.setattr(main.services, "activity", ActivityLog(db_url="", path=tmp_path / "activity.jsonl"))
     monkeypatch.setenv("LABFORGE_ADMIN_TOKEN", "secret-key")
     owner = {"X-Admin-Token": "secret-key"}
     with open("examples/source-notes.md", "rb") as fh:
@@ -156,7 +156,7 @@ def test_requests_with_the_admin_key_are_not_logged(client, monkeypatch, tmp_pat
     job = json.loads(res.text.splitlines()[0])["job"]
     client.post(f"/api/jobs/{job}/feedback", json={"rating": "up"}, headers=owner)
     client.post(f"/api/jobs/{job}/feedback", json={"rating": "up"}, headers={"X-Admin-Token": "guess"})
-    main.activity.flush()
+    main.services.activity.flush()
     reports = client.get("/api/admin/activity", headers=owner).json()["reports"]
     assert [r["feedback"]["rating"] for r in reports] == ["up"]  # only the request without the right key
     assert reports[0]["tasks"] == []  # its draft was the owner's, so it wasn't logged

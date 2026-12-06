@@ -2,21 +2,20 @@
 
 LabForge's own messages are short tagged lines ("[ai] all providers failed: ...", "[mail] ...",
 "[runner] worker call failed: ..."). Printing goes through a tee that keeps the tail in memory
-and still writes to the real console. Keys and tokens are blanked before a line is kept, so
-the tail is safe to send to a chat.
+and still writes to the real console. Keys and tokens are blanked (core/redact.py) both in the
+kept tail and on the console itself, so neither the chat nor the host's log viewer ever holds one.
 """
 from __future__ import annotations
 
-import re
 import sys
 import threading
 import time
 from collections import deque
 
+from core.redact import redact
+
 _LINES: deque = deque(maxlen=500)
 _LOCK = threading.Lock()
-_SECRETS = re.compile(r"\b\d{8,10}:[A-Za-z0-9_-]{30,}|xkeysib-[A-Za-z0-9-]+|re_[A-Za-z0-9]{20,}|"
-                      r"\b(?:sk|rzp|gsk)_[A-Za-z0-9_-]{16,}|(?i:token|secret|password|api[_-]?key)=\S+")
 
 
 class _Tee:
@@ -25,6 +24,7 @@ class _Tee:
         self._partial = ""
 
     def write(self, text):
+        text = redact(text) if isinstance(text, str) else text
         written = self._stream.write(text)
         self._partial += text
         *done, self._partial = self._partial.split("\n")
@@ -33,7 +33,7 @@ class _Tee:
             with _LOCK:
                 for line in done:
                     if line.strip():
-                        _LINES.append(f"{stamp} {_SECRETS.sub('***', line.rstrip())[:300]}")
+                        _LINES.append(f"{stamp} {redact(line.rstrip())[:300]}")
         return written
 
     def __getattr__(self, name):

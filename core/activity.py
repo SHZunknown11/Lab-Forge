@@ -19,6 +19,8 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from core.redact import redact, redact_obj
+
 ROOT = Path(__file__).resolve().parents[1]
 TABLE = "labforge_activity"
 SHEET_CHARS = 2000
@@ -45,6 +47,12 @@ def scrub(row: dict) -> dict:
             row["ip"] = hash_ip(row["ip"])
     if isinstance(row.get("sheet"), str):
         row["sheet"] = row["sheet"][:SHEET_CHARS]
+    # Errors, program output and pasted sheets can carry a key (ours, or one a student pasted).
+    for field in ("error", "output", "note", "sheet", "comment"):
+        if isinstance(row.get(field), str):
+            row[field] = redact(row[field])
+    if isinstance(row.get("tasks"), list):
+        row["tasks"] = redact_obj(row["tasks"])
     return row
 
 
