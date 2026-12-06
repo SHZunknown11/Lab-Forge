@@ -94,5 +94,5 @@ HEALTHCHECK --interval=60s --timeout=5s --start-period=40s \
 # The same image runs the execution worker on a separate machine:
 #   docker run -e EXEC_WORKER_TOKEN=... -p 8100:8100 labforge \
 #     sh -c 'exec uvicorn apps.worker.main:app --host 0.0.0.0 --port 8100'
-# exec: uvicorn becomes PID 1 and marks itself non-dumpable (see apps/api/main.py).
+# exec: uvicorn becomes PID 1 and marks itself non-dumpable (see apps/api/config.py).
 CMD ["sh", "-c", "exec uvicorn apps.api.main:app --host 0.0.0.0 --port ${PORT:-7860} --timeout-keep-alive 30"]

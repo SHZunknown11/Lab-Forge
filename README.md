@@ -43,6 +43,26 @@ screenshots and learning outcomes, laid out the way your college wants it.
 - **Understand it, don't just submit it.** "Explain this code" walks through
   each program and offers likely viva questions with answers.
 
+## Download
+
+Every version is on the [Releases page](https://github.com/SHZunknown11/Lab-Forge/releases/latest):
+
+- **`labforge-vX.Y.Z.zip`**: the source with the web app already built. Unzip it and
+  follow "Run it locally" below (you can skip the `npm` step). A `.sha256` file is
+  next to it to check the download.
+- **Docker image**: everything student programs need, in one image:
+
+  ```powershell
+  docker run -p 7860:7860 --env-file .env ghcr.io/shzunknown11/lab-forge:latest
+  ```
+
+  Then open http://localhost:7860.
+
+Either way, copy `.env.example` to `.env` and add at least one free AI key. No keys
+come with any download. Maintainers publish a release by pushing a version tag
+(`git tag v0.1.0; git push origin v0.1.0`); `.github/workflows/release.yml` runs the
+tests, then builds and uploads both.
+
 ## Run it locally
 
 Requirements: Python 3.11+, Node 20+, a JDK, Google Chrome (for page and React
@@ -89,7 +109,10 @@ sheet ─► extract text ─► condense (drop tutorial text, links, boilerplat
 | `core/execution/runner.py` | Runs Java, Python, Node, React, HTML, C/C++ with scrubbed env and timeouts |
 | `core/documents/` | Template-driven DOCX writer, PDF via LibreOffice or Gotenberg |
 | `core/pipeline/orchestrator.py` | Draft, re-run and render steps |
-| `apps/api/main.py` | HTTP API (progress as NDJSON, resumable), limits, security headers, serves the app |
+| `apps/api/main.py` | Builds the app: wires config, shared services, security headers and the routes together |
+| `apps/api/routes/` | One module per area: `auth`, `ads`, `payments`, `reports` (drafts as resumable NDJSON, runs, render), `admin`, `telegram`, `site` |
+| `apps/api/deps.py`, `apps/api/security.py` | Who is asking (client id, IP, limits, sign-in, admin key) and response headers / CSP |
+| `core/redact.py` | Blanks keys and tokens in console output, the Telegram log, the activity log and Sentry |
 | `apps/worker/main.py` | Execution worker: runs programs on a separate machine (`EXEC_BACKEND=remote`) |
 | `core/pipeline/jobs.py` | Reports are written in the background; a dropped connection picks up where it was |
 | `core/limits.py`, `core/db.py` | Limits per browser and per IP; Postgres for cache, limits and logs |
@@ -123,6 +146,20 @@ scheduled Cloudflare Worker ([deploy/keepalive](deploy/keepalive/worker.js))
 keeps it awake during the day. The same `Dockerfile` runs on Hugging Face
 Spaces (`scripts/deploy_hf.py`, needs PRO), Koyeb, Fly or any VPS. See
 [docs/deployment.md](docs/deployment.md) for sandboxing, token spend and AdSense.
+
+## Project layout
+
+```
+apps/api/        HTTP API: main.py, config, services, deps, security, routes/
+apps/frontend/   React app (Vite); only public VITE_* ids are built into it
+apps/worker/     execution worker for EXEC_BACKEND=remote
+core/            pipeline, AI providers, runner, documents, accounts, limits, logs
+templates/       Word templates (CU CSE, plain)
+examples/        reference sheet and report; examples/matlab/ for Octave
+deploy/, scripts/  Render / Cloudflare / VPS deployment and setup
+docs/            architecture, deployment, security, SEO
+tests/           unit and integration tests (offline)
+```
 
 ## Tests
 

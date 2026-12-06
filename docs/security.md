@@ -41,7 +41,18 @@ every program as untrusted.
   `LABFORGE_DATABASE_URL` is set.
 - **Separate execution worker** (`EXEC_BACKEND=remote`, `apps/worker`): the
   real fix for everything below. Student code then never runs on the web server.
-- **Admin token only in a header**, never in URLs (which end up in logs).
+- **Admin token only in a header**, never in URLs (which end up in logs). Wrong keys are
+  counted per IP, once per request: after 10 in an hour that address is refused even with
+  the right key until the hour is up, and every wrong try is logged. An expired Telegram
+  panel key isn't counted (it is signed by the server, so it can't be a guess). Start-up warns when the key is shorter than
+  24 characters.
+- **No key leaves the server.** The browser bundle only contains public ids (`VITE_*`: AdSense
+  client and slots, the rewarded ad unit, a Sentry DSN); every AI, mail, payment and bot key
+  stays in the server's environment and is sent to providers in headers, never in URLs.
+- **Keys are blanked from every log** (`core/redact.py`): the exact values of the server's own
+  secret variables (any name ending in KEY, TOKEN, SECRET, PASSWORD, PASS, PASSCODE, SALT, DSN or DB_URL)
+  and the known shapes of provider keys are replaced with `***` in console output, the
+  Telegram `/serverlog` tail, the activity log, saved failed sessions and Sentry events.
 - **Security headers**: a strict, nonce-based Content-Security-Policy on pages
   (compatible with AdSense), `X-Frame-Options: DENY`, `Permissions-Policy`,
   HSTS behind HTTPS.

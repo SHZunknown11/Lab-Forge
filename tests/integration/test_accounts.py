@@ -41,7 +41,9 @@ def app(monkeypatch):
     def fake_build(sheet, job_dir, language, subject, fresh, cache=None, runner=None):
         yield from outcome["events"]
 
-    monkeypatch.setattr(main, "build_draft", fake_build)
+    from apps.api.routes import reports
+
+    monkeypatch.setattr(reports, "build_draft", fake_build)
     main.sent, main.outcome = sent, outcome
     return main
 

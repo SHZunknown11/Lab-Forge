@@ -43,7 +43,9 @@ def app(monkeypatch):
         seen["sheet"] = sheet
         yield from outcome["events"]
 
-    monkeypatch.setattr(main, "build_draft", fake_build)
+    from apps.api.routes import reports
+
+    monkeypatch.setattr(reports, "build_draft", fake_build)
     main.sent, main.outcome, main.seen = sent, outcome, seen
     return main
 
@@ -255,7 +257,7 @@ def test_summary_counts_the_week(app):
     assert client.get("/api/admin/summary").status_code == 404
     users = client.get("/api/admin/users", headers=ADMIN).json()["users"]
     assert users[0]["reports"] == 2
-    assert "2 reports by 1 students" in app._summary_text(s)
+    assert "2 reports by 1 students" in app.services.summary_text(s)
 
 
 def test_the_weekly_digest_goes_out_once_a_week():
