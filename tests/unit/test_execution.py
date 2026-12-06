@@ -63,6 +63,7 @@ def test_node_runs(tmp_path):
     assert result.status == "passed" and result.output == "5"
 
 
+@pytest.mark.skipif(bool(caps.get("matlab")), reason="Octave is installed here, so MATLAB does run")
 def test_unsupported_language_is_not_run(tmp_path):
     result = runner.run("matlab", [CodeFile(name="a.m", code="disp(1)")], "", tmp_path)
     assert result.status == "not_run" and "screenshot" in result.note
@@ -174,3 +175,17 @@ def test_timeout_kills_the_program_and_its_children(tmp_path):
     result = quick.run("python", [CodeFile(name="main.py", code=code)], "", tmp_path)
     assert result.status == "failed" and "started" in result.output
     assert time.monotonic() - start < 20  # the sleeping grandchild doesn't hold the run open
+
+
+needs_octave = pytest.mark.skipif(not caps.get("matlab"), reason="GNU Octave not installed")
+
+
+@needs_octave
+def test_matlab_filters_example_produces_its_figure(tmp_path):
+    """examples/matlab/image_filters.m: smoothing and sharpening; its figure is the report's output."""
+    from pathlib import Path
+
+    code = (Path(__file__).resolve().parents[2] / "examples" / "matlab" / "image_filters.m").read_text(encoding="utf-8")
+    result = runner.run("matlab", [CodeFile(name="main.m", code=code)], "", tmp_path)
+    assert result.status == "passed", result.output
+    assert result.figures and all(Path(f).suffix == ".png" for f in result.figures)

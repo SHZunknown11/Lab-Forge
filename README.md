@@ -89,7 +89,10 @@ sheet ─► extract text ─► condense (drop tutorial text, links, boilerplat
 | `core/execution/runner.py` | Runs Java, Python, Node, React, HTML, C/C++ with scrubbed env and timeouts |
 | `core/documents/` | Template-driven DOCX writer, PDF via LibreOffice or Gotenberg |
 | `core/pipeline/orchestrator.py` | Draft, re-run and render steps |
-| `apps/api/main.py` | HTTP API (progress as NDJSON, resumable), limits, security headers, serves the app |
+| `apps/api/main.py` | Builds the app: wires config, shared services, security headers and the routes together |
+| `apps/api/routes/` | One module per area: `auth`, `ads`, `payments`, `reports` (drafts as resumable NDJSON, runs, render), `admin`, `telegram`, `site` |
+| `apps/api/deps.py`, `apps/api/security.py` | Who is asking (client id, IP, limits, sign-in, admin key) and response headers / CSP |
+| `core/redact.py` | Blanks keys and tokens in console output, the Telegram log, the activity log and Sentry |
 | `apps/worker/main.py` | Execution worker: runs programs on a separate machine (`EXEC_BACKEND=remote`) |
 | `core/pipeline/jobs.py` | Reports are written in the background; a dropped connection picks up where it was |
 | `core/limits.py`, `core/db.py` | Limits per browser and per IP; Postgres for cache, limits and logs |
@@ -123,6 +126,20 @@ scheduled Cloudflare Worker ([deploy/keepalive](deploy/keepalive/worker.js))
 keeps it awake during the day. The same `Dockerfile` runs on Hugging Face
 Spaces (`scripts/deploy_hf.py`, needs PRO), Koyeb, Fly or any VPS. See
 [docs/deployment.md](docs/deployment.md) for sandboxing, token spend and AdSense.
+
+## Project layout
+
+```
+apps/api/        HTTP API: main.py, config, services, deps, security, routes/
+apps/frontend/   React app (Vite); only public VITE_* ids are built into it
+apps/worker/     execution worker for EXEC_BACKEND=remote
+core/            pipeline, AI providers, runner, documents, accounts, limits, logs
+templates/       Word templates (CU CSE, plain)
+examples/        reference sheet and report; examples/matlab/ for Octave
+deploy/, scripts/  Render / Cloudflare / VPS deployment and setup
+docs/            architecture, deployment, security, SEO
+tests/           unit and integration tests (offline)
+```
 
 ## Tests
 
