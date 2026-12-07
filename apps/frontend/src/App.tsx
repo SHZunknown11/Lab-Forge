@@ -3,8 +3,9 @@ import {
   ApiError, cancelJob, createDraft, deleteJob, fetchFile, fileUrl, getMe, getMeta, getSubjects, renderReport,
   resumeDraft, runTask, uploadImage,
 } from "./api"
-import { Account, creditsLine } from "./components/Account"
-import { AccountExtras, rememberInvite } from "./components/AccountExtras"
+import { creditsLine, rememberInvite } from "./account"
+import { Account } from "./components/Account"
+import { AccountExtras } from "./components/AccountExtras"
 import { AdSlot } from "./components/AdSlot"
 import { History } from "./components/History"
 import { HomeIntro, InfoPage } from "./components/InfoPage"

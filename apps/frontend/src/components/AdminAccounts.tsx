@@ -63,9 +63,9 @@ export function Flags({ token, initialQuery = "" }: { token: string; initialQuer
   const [error, setError] = useState("")
 
   const load = useCallback(() => {
-    setError("")
     ask<{ flags: FlagRow[]; keep_days: number }>(token, "/api/admin/flags?days=90")
       .then((d) => {
+        setError("")
         setRows(d.flags)
         setKeep(d.keep_days)
       })
@@ -203,9 +203,9 @@ export function Gaps({ token, onOpen }: { token: string; onOpen: (job: string) =
   const [error, setError] = useState("")
 
   const load = useCallback(() => {
-    setError("")
     ask<{ gaps: GapRow[]; alert_at: number; notify: string }>(token, "/api/admin/gaps?days=180")
       .then((d) => {
+        setError("")
         setRows(d.gaps)
         setInfo({ alert_at: d.alert_at, notify: d.notify })
       })
@@ -274,9 +274,11 @@ export function Server({ token }: { token: string }) {
   const [error, setError] = useState("")
 
   const load = useCallback(() => {
-    setError("")
     ask<Record<string, unknown>>(token, "/api/admin/status")
-      .then(setStatus)
+      .then((d) => {
+        setError("")
+        setStatus(d)
+      })
       .catch((e: Error) => setError(e.message))
     ask<{ lines: string[] }>(token, `/api/admin/serverlog?count=80&word=${encodeURIComponent(word)}`)
       .then((d) => setLines(d.lines))
@@ -326,9 +328,11 @@ export function Subjects({ token }: { token: string }) {
   const [error, setError] = useState("")
 
   const load = useCallback(() => {
-    setError("")
     ask<{ subjects: SubjectRow[] }>(token, "/api/admin/subjects")
-      .then((d) => setRows(d.subjects))
+      .then((d) => {
+        setError("")
+        setRows(d.subjects)
+      })
       .catch((e: Error) => setError(e.message))
   }, [token])
   useEffect(load, [load])
@@ -411,9 +415,11 @@ export function Users({ token }: { token: string }) {
   const [error, setError] = useState("")
 
   const load = useCallback(() => {
-    setError("")
     ask<{ users: UserRow[] }>(token, "/api/admin/users")
-      .then((d) => setRows(d.users))
+      .then((d) => {
+        setError("")
+        setRows(d.users)
+      })
       .catch((e: Error) => setError(e.message))
     ask<Summary>(token, "/api/admin/summary?days=7")
       .then(setWeek)

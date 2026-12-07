@@ -1,17 +1,8 @@
 import { useState } from "react"
 import { adClaim, adTicket, requestCode, signOut, verifyCode } from "../api"
 import { rewardedConfigured, showRewardedAd } from "../rewarded"
-import { inviteCode } from "./AccountExtras"
+import { creditsLine, inviteCode } from "../account"
 import type { Me, Meta } from "../types"
-
-/** "3 of 3 free reports left today", plus any extra credits. */
-export function creditsLine(me: Me): string {
-  const c = me.credits
-  if (!c) return ""
-  const when = c.period === "day" ? "today" : "this month"
-  const free = `${c.free} of ${c.free_total} free ${c.free_total === 1 ? "report" : "reports"} left ${when}`
-  return c.extra > 0 ? `${free}, plus ${c.extra} extra` : free
-}
 
 /** Sign in with a code sent to the student's college email. No password. */
 export function Account({ auth, me, onChange }: {
