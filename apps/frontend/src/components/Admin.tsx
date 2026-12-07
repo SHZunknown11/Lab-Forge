@@ -71,8 +71,6 @@ export default function Admin() {
 
   const load = useCallback(async () => {
     if (!token) return
-    setLoading(true)
-    setError("")
     try {
       const r = await fetch(`/api/admin/activity?days=${days}`, { headers: { "X-Admin-Token": token } })
       if (r.status === 404) {
@@ -87,6 +85,7 @@ export default function Admin() {
       }
       if (!r.ok) throw new Error((await r.json().catch(() => null))?.detail ?? `Error ${r.status}`)
       const data = await r.json()
+      setError("")
       setReports(data.reports)
       setStorage(data.storage)
     } catch (e) {
@@ -97,6 +96,8 @@ export default function Admin() {
   }, [token, days])
 
   useEffect(() => {
+    // Every state update in load() comes after an await, so none runs synchronously in this effect.
+    // oxlint-disable-next-line react/set-state-in-effect
     void load()
   }, [load])
 
@@ -186,7 +187,10 @@ export default function Admin() {
         <span className="admin__storage" title="Where the log is kept">
           {storage === "postgres" ? "Database" : storage === "file" ? "Server file (wiped on redeploy)" : ""}
         </span>
-        <button className="btn btn--quiet" onClick={() => void load()} disabled={loading}>
+        <button className="btn btn--quiet" onClick={() => {
+            setLoading(true)
+            void load()
+          }} disabled={loading}>
           {loading ? "Loading…" : "Refresh"}
         </button>
       </header>

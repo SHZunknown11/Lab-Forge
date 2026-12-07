@@ -2,26 +2,6 @@ import { useState } from "react"
 import { buyPack } from "../pay"
 import type { Me, Meta } from "../types"
 
-const REF_KEY = "lf.ref"
-
-/** The friend's code from an invite link (?ref=...), remembered until this browser signs up. */
-export function rememberInvite() {
-  try {
-    const code = new URLSearchParams(location.search).get("ref")?.trim().toLowerCase() ?? ""
-    if (/^[a-f0-9]{10}$/.test(code)) localStorage.setItem(REF_KEY, code)
-  } catch {
-    /* storage blocked: the invite just doesn't count */
-  }
-}
-
-export function inviteCode(): string {
-  try {
-    return localStorage.getItem(REF_KEY) ?? ""
-  } catch {
-    return ""
-  }
-}
-
 /** More reports for a signed-in student: buy a pack, or invite a classmate. */
 export function AccountExtras({ me, pay, onChange }: { me: Me; pay: Meta["pay"]; onChange: (me: Me) => void }) {
   const [busy, setBusy] = useState("")
