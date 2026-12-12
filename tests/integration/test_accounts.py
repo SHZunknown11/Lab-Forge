@@ -214,3 +214,47 @@ def test_blocked_accounts_are_signed_out(app):
                        json={"email": "24bcs10001@cuchd.in", "blocked": True}).status_code == 200
     assert client.get("/api/me").json() == {"user": None}
     assert write(client)[0].status_code == 401
+
+
+def test_android_signs_in_and_out_with_a_bearer_token(app):
+    email = "24bcs10002@cuchd.in"
+    web = TestClient(app.app)
+    assert web.post("/api/auth/code", json={"email": email}).status_code == 200
+    response = web.post("/api/auth/verify", json={"email": email, "code": app.sent[email]})
+    assert response.status_code == 200
+    assert "token" not in response.json()
+    assert web.get("/api/me").json()["user"]["email"] == email
+
+    email = "24bcs10003@cuchd.in"
+    android = TestClient(app.app, headers={"X-LabForge-App": "1", "Origin": "https://localhost"})
+    assert android.post("/api/auth/code", json={"email": email}).status_code == 200
+    response = android.post("/api/auth/verify", json={"email": email, "code": app.sent[email]})
+    assert response.status_code == 200
+    token = response.json()["token"]
+    assert token
+    assert response.headers["access-control-allow-origin"] == "https://localhost"
+
+    bare = TestClient(app.app)
+    headers = {"Authorization": f"Bearer {token}"}
+    assert bare.get("/api/me").json()["user"] is None
+    assert bare.get("/api/me", headers=headers).json()["user"]["email"] == email
+    assert bare.post("/api/auth/logout", headers=headers).status_code == 200
+    assert bare.get("/api/me", headers=headers).json()["user"] is None
+
+
+@pytest.mark.parametrize("origin", ["https://localhost", "http://localhost", "capacitor://localhost"])
+def test_android_cors(app, origin):
+    client = TestClient(app.app)
+    headers = {
+        "Origin": origin,
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "authorization,content-type,x-client-id,x-labforge-app",
+    }
+    response = client.options("/api/auth/verify", headers=headers)
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == origin
+    assert "access-control-allow-credentials" not in response.headers
+
+    response = client.options("/api/auth/verify", headers={**headers, "Origin": "https://example.com"})
+    assert response.status_code == 400
+    assert "access-control-allow-origin" not in response.headers

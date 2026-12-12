@@ -20,6 +20,7 @@ from contextlib import asynccontextmanager
 from apps.api import config  # noqa: F401 - must run first: loads .env, makes the process non-dumpable
 
 from fastapi import FastAPI  # noqa: E402
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.responses import JSONResponse  # noqa: E402
 
 from apps.api import security, services  # noqa: E402
@@ -58,6 +59,14 @@ async def lifespan(_app):
 
 
 app = FastAPI(title="LabForge", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["https://localhost", "capacitor://localhost", "http://localhost"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Client-Id", "X-LabForge-App"],
+    allow_credentials=False,
+    max_age=600,
+)
 security.install(app)
 for router in ROUTERS:
     app.include_router(router)

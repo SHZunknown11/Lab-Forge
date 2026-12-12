@@ -131,8 +131,16 @@ def remaining(request: Request, bucket: str) -> int:
 
 # ── accounts ───────────────────────────────────────────────────────
 
-def current_user(request: Request) -> dict | None:
+def session_token(request: Request) -> str:
     token = request.cookies.get(SESSION_COOKIE, "")
+    if token:
+        return token
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    return token.strip() if scheme.lower() == "bearer" else ""
+
+
+def current_user(request: Request) -> dict | None:
+    token = session_token(request)
     if not token:
         return None
     try:

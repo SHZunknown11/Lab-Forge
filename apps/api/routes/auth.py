@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from apps.api.config import SESSION_COOKIE
-from apps.api.deps import client_ip, current_user, guard, is_https, limit_message, me
+from apps.api.deps import client_ip, current_user, guard, is_https, limit_message, me, session_token
 from apps.api.services import accounts, limiter
 from core import mailer
 from core.accounts import CODE_MINUTES, SESSION_DAYS, AccountError
@@ -65,7 +65,10 @@ def auth_verify(body: VerifyRequest, request: Request):
             accounts.add_referral(user["id"], body.ref)
         except Exception as exc:  # noqa: BLE001 - a referral must never stop a sign-in
             print(f"[referral] {type(exc).__name__}: {exc}")
-    response = JSONResponse(me(user), headers=NO_STORE)
+    payload = me(user)
+    if request.headers.get("X-LabForge-App") == "1":
+        payload["token"] = token
+    response = JSONResponse(payload, headers=NO_STORE)
     response.set_cookie(SESSION_COOKIE, token, max_age=SESSION_DAYS * 86400, httponly=True, samesite="lax",
                         secure=is_https(request), path="/")
     return response
@@ -73,7 +76,7 @@ def auth_verify(body: VerifyRequest, request: Request):
 
 @router.post("/auth/logout")
 def auth_logout(request: Request):
-    accounts.logout(request.cookies.get(SESSION_COOKIE, ""))
+    accounts.logout(session_token(request))
     response = JSONResponse({"ok": True})
     response.delete_cookie(SESSION_COOKIE, path="/")
     return response
