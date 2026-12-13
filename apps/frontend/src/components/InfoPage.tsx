@@ -52,7 +52,7 @@ function Guide() {
       </p>
       <h2>1. Fill in your details once</h2>
       <p>
-        Type your name, UID, branch, section and semester in step 1. They stay in this browser, so next time they're
+        Type your name, UID, branch, section and semester in step 1. They stay on this device, so next time they're
         already there. Choose a report format: a plain one, or a layout that follows your department's sample report.
       </p>
       <h2>2. Add the experiment sheet</h2>
@@ -74,16 +74,16 @@ function Guide() {
         matches. Programs that need a window, hardware or software we don't have are marked: run them on your machine
         and add a screenshot.
       </p>
-      <h2>5. Download</h2>
+      <h2>5. Save or share</h2>
       <p>
         Your Word file is made automatically. Make the PDF when you're happy with it. Check the page previews before
-        you submit. When you're done, you can delete the report from our server.
+        you submit. On Android, use Share Word or Share PDF to open the system share sheet. On the website, use Download.
+        When you're done, you can delete the report from our server.
       </p>
       <h2>6. Find it again later</h2>
       <p>
         Every report you make is also saved under "Your reports" on the device you made it on, locked to your account.
-        We don't keep your finished reports on our server, so they aren't on your other devices, and clearing this
-        site's data in your browser removes them.
+        This history is local to the device. Clearing LabForge’s app data on Android or the site data in your browser removes it.
       </p>
       <h2>Tips</h2>
       <ul>
@@ -252,18 +252,18 @@ function Privacy({ meta }: { meta: Meta | null }) {
         a free report or an extra one, each extra report you got by watching an ad, buying a pack or inviting a
         classmate, and who invited you if you signed up with an invite link). We use this to give every student a
         fair share of free reports and to stop
-        abuse. Signing in puts one cookie in your browser that keeps you signed in for 30 days. It isn't used for
-        advertising.
+        abuse. Signing in stores a session credential on your device for up to 30 days. The website uses a browser cookie,
+        and the Android app uses a session token. We use the credential to keep you signed in.
       </p>
 
       <h2>What stays on your device</h2>
       <p>
         Your name, UID, branch, section, semester, subjects, your report format and your latest report are saved in
-        this browser's local storage so you don't have to type them again. So is a random id for this browser, which we
+        local storage on your device so you don't have to type them again. So is a random id, which we
         use only to count your limits.
       </p>
       <p>
-        Your finished reports (the Word and PDF files) are saved in this browser too, under "Your reports", locked with
+        Your finished reports (the Word and PDF files) are saved on the device too, under "Your reports", locked with
         a key that only your account gets. We don't keep a history of your reports on our server. They exist only on
         the device you made them on, and clearing this site's data deletes them.
       </p>

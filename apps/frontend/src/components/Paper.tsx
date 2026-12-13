@@ -27,14 +27,15 @@ const PAGE_WIDTH = 816 // 8.5 in at 96 dpi
 export function Paper(props: Props) {
   const { template, fields, draft, writing } = props
   const holder = useRef<HTMLDivElement>(null)
-  const [zoom, setZoom] = useState(1)
+  const [fit, setFit] = useState(1)
+  const [readingSize, setReadingSize] = useState(false)
   const [dragging, setDragging] = useState(false)
 
   useEffect(() => {
     const el = holder.current
     if (!el) return
     const ro = new ResizeObserver(([entry]) => {
-      setZoom(Math.min(1, (entry.contentRect.width - 8) / PAGE_WIDTH))
+      setFit(Math.max(0.1, Math.min(1, (entry.contentRect.width - 8) / PAGE_WIDTH)))
     })
     ro.observe(el)
     return () => ro.disconnect()
@@ -57,14 +58,17 @@ export function Paper(props: Props) {
 
   return (
     <div className="paper-holder" ref={holder}>
-      {edit && (
-        <p className="paper-hint">
-          Click any text on the page to change it. Program output can't be edited: change the code and run it again.
-        </p>
-      )}
+      {edit && <div className="paper-tools">
+        <p className="paper-hint">Tap report text to edit it. To change the output, edit the code and run it again.</p>
+        {fit < 0.95 && <button className="btn btn--secondary" type="button" aria-pressed={readingSize}
+          onClick={() => setReadingSize((current) => !current)}>
+          {readingSize ? "Fit page" : "Zoom in"}
+        </button>}
+      </div>}
+      <div className="paper-scroll" data-zoomed={readingSize && fit < 0.95}>
       <article
         className={`paper${plain ? " paper--plain" : ""}${dragging ? " paper--drag" : ""}`}
-        style={{ zoom }}
+        style={{ zoom: draft && readingSize ? 1 : fit }}
         aria-label="Report preview"
         onDragOver={(e) => {
           e.preventDefault()
@@ -116,6 +120,7 @@ export function Paper(props: Props) {
           </div>
         )}
       </article>
+      </div>
     </div>
   )
 }

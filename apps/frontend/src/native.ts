@@ -2,6 +2,7 @@ import { Capacitor } from "@capacitor/core"
 
 /** True inside the Android app (Capacitor WebView), false on the website. */
 export const isNative = (): boolean => Capacitor.isNativePlatform()
+export const BACK_EVENT = "labforge:android-back"
 
 /** Public website address, for invite links (the app's own origin is https://localhost). */
 export const SITE_URL: string = (
@@ -34,5 +35,9 @@ export async function saveBlob(blob: Blob, name: string): Promise<void> {
   for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000))
   const safe = name.replace(/[^\w.\- ]+/g, "_")
   const written = await Filesystem.writeFile({ path: safe, data: btoa(bin), directory: Directory.Cache })
-  await Share.share({ title: safe, url: written.uri, dialogTitle: "Save or share your report" })
+  try {
+    await Share.share({ title: safe, files: [written.uri], dialogTitle: "Save or share your report" })
+  } catch (e) {
+    if (!(e instanceof Error && e.message === "Share canceled")) throw e
+  }
 }

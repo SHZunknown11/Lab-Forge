@@ -86,6 +86,8 @@ export function Account({ auth, me, onChange }: {
         <button type="button" className="link link--muted" disabled={busy}
           onClick={() => run(async () => {
             await signOut()
+            setSentTo("")
+            setCode("")
             onChange({ user: null })
           })}>
           Sign out
@@ -101,17 +103,17 @@ export function Account({ auth, me, onChange }: {
       {sentTo ? (
         <form onSubmit={(e) => {
           e.preventDefault()
-          void run(async () => onChange(await verifyCode(sentTo, code, inviteCode())))
+          if (!busy && code.length === 6) void run(async () => onChange(await verifyCode(sentTo, code, inviteCode())))
         }}>
           <p className="hint">
             We sent a 6-digit code to <b>{sentTo}</b>. It can take a minute; check your spam folder too.
           </p>
           <label className="field">
             <span>Code from the email</span>
-            <input value={code} inputMode="numeric" autoComplete="one-time-code" maxLength={8} autoFocus
-              placeholder="123456" onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+            <input value={code} inputMode="numeric" autoComplete="one-time-code" autoFocus
+              placeholder="123456" onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} />
           </label>
-          <button type="submit" className="btn btn--primary btn--wide" disabled={busy || code.length < 6}>
+          <button type="submit" className="btn btn--primary btn--wide" disabled={busy || code.length !== 6}>
             {busy ? "Checking…" : "Sign in"}
           </button>
           <div className="row row--between">

@@ -137,11 +137,11 @@ function TaskEditor(props: {
 
       {task.files.length > 0 && (
         <div className="field">
-          <span id="code-label">Code</span>
+          <span>Code</span>
           {task.files.length > 1 && (
-            <div className="filetabs" role="tablist" aria-labelledby="code-label">
+            <div className="filetabs" role="group" aria-label="Code files">
               {task.files.map((f, j) => (
-                <button key={j} type="button" role="tab" aria-selected={j === active} onClick={() => setActive(j)}>
+                <button key={j} type="button" aria-pressed={j === active} onClick={() => setActive(j)}>
                   {f.name}
                 </button>
               ))}
@@ -194,7 +194,9 @@ function TaskEditor(props: {
         />
       </div>
 
-      {task.files.some((f) => f.code.trim()) && <Explain task={task} index={props.index} jobId={props.jobId} />}
+      {task.files.some((f) => f.code.trim()) && (
+        <Explain key={JSON.stringify([task.language, task.files])} task={task} index={props.index} jobId={props.jobId} />
+      )}
 
       {(task.output || task.images.length > 0) && (
         <div className="task__outputs">
@@ -266,7 +268,10 @@ function Explain({ task, index, jobId }: { task: Task; index: number; jobId: str
             </button>
           </div>
           {loading && <p className="hint" role="status">Reading the code…</p>}
-          {error && <p className="alert" role="alert">{error}</p>}
+          {error && <>
+            <p className="alert" role="alert">{error}</p>
+            <button type="button" className="btn btn--secondary" onClick={load}>Try again</button>
+          </>}
           {data && (
             <>
               <p>{data.summary}</p>

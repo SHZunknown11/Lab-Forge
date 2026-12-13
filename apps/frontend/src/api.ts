@@ -97,19 +97,21 @@ async function json<T>(res: Promise<Response>): Promise<T> {
  * The server sleeps when nobody has used it for a while and takes up to a minute to wake.
  * `onSlow` is called once if the first answer takes more than a few seconds, so the page can say so.
  */
-export async function getMeta(onSlow?: () => void): Promise<Meta> {
+export async function getMeta(onSlow?: () => void, signal?: AbortSignal): Promise<Meta> {
   const slow = setTimeout(() => onSlow?.(), 3500)
   const deadline = Date.now() + 120_000
   try {
     for (let attempt = 0; ; attempt++) {
       try {
-        const res = await call("/api/meta")
+        const res = await call("/api/meta", { signal })
         if (res.ok) return (await res.json()) as Meta
         // 502/503/504 while the host starts the app: keep waiting
         if (![502, 503, 504].includes(res.status) || Date.now() > deadline) await fail(res)
       } catch (e) {
-        if (e instanceof ApiError) throw e
-        if (Date.now() > deadline) throw new ApiError("Can't reach the server. Check your connection and try again.", 0)
+        if (signal?.aborted || e instanceof ApiError) throw e
+        if (Date.now() > deadline || attempt >= 3) {
+          throw new ApiError("Can’t connect to LabForge right now. Check your connection and try again.", 0)
+        }
       }
       onSlow?.()
       await new Promise((r) => setTimeout(r, Math.min(2000 + attempt * 1000, 6000)))
@@ -172,6 +174,8 @@ export async function resumeDraft(
 
 export const cancelJob = (job: string) =>
   call(`/api/jobs/${job}/cancel`, { method: "POST" }).catch(() => undefined)
+
+export const checkJob = (job: string) => json<{ ok: boolean }>(call(`/api/jobs/${job}/alive`))
 
 export const deleteJob = (job: string) => json<{ ok: boolean }>(call(`/api/jobs/${job}`, { method: "DELETE" }))
 

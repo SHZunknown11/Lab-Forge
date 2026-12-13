@@ -1,38 +1,58 @@
 import { useEffect, useState } from "react"
-import { saveBlob as download } from "../native"
+import { isNative, saveBlob as download } from "../native"
 import { historySupported, listReports, removeReport, reportFile, type HistoryItem } from "../history"
 
 /** Reports this account made on this device. They're stored here, locked, and nowhere else. */
 export function History({ owner, historyKey, version }: { owner: string; historyKey: string; version: number }) {
   const [items, setItems] = useState<HistoryItem[]>([])
   const [error, setError] = useState("")
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     if (!historySupported()) return
     let live = true
     listReports(owner, historyKey)
       .then((list) => live && setItems(list))
-      .catch(() => live && setItems([]))
+      .catch(() => {
+        if (live) setError("Couldn’t open the reports saved on this device.")
+      })
     return () => {
       live = false
     }
   }, [owner, historyKey, version])
 
-  if (!historySupported() || items.length === 0) return null
-
   const save = async (item: HistoryItem, kind: "docx" | "pdf") => {
     setError("")
+    setBusy(true)
     try {
-      download(await reportFile(owner, historyKey, item.id, kind), kind === "pdf" ? item.pdfName : item.docxName)
+      await download(await reportFile(owner, historyKey, item.id, kind), kind === "pdf" ? item.pdfName : item.docxName)
     } catch (e) {
       setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function remove(item: HistoryItem) {
+    if (!window.confirm("Remove this report from this device? This can’t be undone.")) return
+    setError("")
+    setBusy(true)
+    try {
+      await removeReport(owner, item.id)
+      setItems((list) => list.filter((x) => x.id !== item.id))
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
     }
   }
 
   return (
     <section className="step history" aria-labelledby="history-title">
-      <h2 id="history-title">Your reports</h2>
-      <p className="hint">Saved on this device only, locked to your account. They aren't kept on our server.</p>
+      <h2 id="history-title" tabIndex={-1}>Your reports</h2>
+      <p className="hint">{!historySupported() ? "Report history is unavailable on this device." : items.length
+        ? "Saved on this device and locked to your account."
+        : "Finished reports will appear here."}</p>
       <ul className="history__list">
         {items.map((item) => (
           <li key={item.id}>
@@ -43,15 +63,16 @@ export function History({ owner, historyKey, version }: { owner: string; history
               </small>
             </span>
             <span className="history__get">
-              <button type="button" className="link" onClick={() => void save(item, "docx")}>Word</button>
+              <button type="button" className="link" disabled={busy} onClick={() => void save(item, "docx")}>
+                {isNative() ? "Share Word" : "Word"}
+              </button>
               {item.pdfName && (
-                <button type="button" className="link" onClick={() => void save(item, "pdf")}>PDF</button>
+                <button type="button" className="link" disabled={busy} onClick={() => void save(item, "pdf")}>
+                  {isNative() ? "Share PDF" : "PDF"}
+                </button>
               )}
               <button type="button" className="link link--muted" aria-label={`Remove ${item.title || "report"} from this device`}
-                onClick={() => {
-                  if (!window.confirm("Remove this report from this device? It can't be brought back.")) return
-                  void removeReport(owner, item.id).then(() => setItems((list) => list.filter((x) => x.id !== item.id)))
-                }}>
+                disabled={busy} onClick={() => void remove(item)}>
                 Remove
               </button>
             </span>

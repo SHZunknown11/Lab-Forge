@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
-  ApiError, cancelJob, createDraft, deleteJob, fetchFile, fileUrl, getMe, getMeta, getSubjects, renderReport,
+  ApiError, cancelJob, checkJob, createDraft, deleteJob, fetchFile, fileUrl, getMe, getMeta, getSubjects, renderReport,
   resumeDraft, runTask, uploadImage,
 } from "./api"
 import { Account, creditsLine } from "./components/Account"
 import { AccountExtras, rememberInvite } from "./components/AccountExtras"
-import { isNative, saveBlob } from "./native"
+import { BACK_EVENT, isNative, saveBlob } from "./native"
 import { AdSlot } from "./components/AdSlot"
 import { History } from "./components/History"
 import { HomeIntro, InfoPage } from "./components/InfoPage"
@@ -86,18 +86,13 @@ function markStale(next: Draft, prev: Draft): Draft {
   return changed ? { ...next, tasks } : next
 }
 
-/** In the app a WebView can't download a link: fetch the file and open the share sheet instead. */
-function nativeSave(e: React.MouseEvent, job: string, name: string, render: string) {
-  if (!isNative()) return
-  e.preventDefault()
-  fetchFile(job, name, render).then((blob) => saveBlob(blob, name)).catch(() => undefined)
-}
-
 export default function App() {
   const route = useRoute()
+  const native = isNative()
   const [meta, setMeta] = useState<Meta | null>(null)
   const [metaError, setMetaError] = useState("")
   const [waking, setWaking] = useState(false)
+  const [connectionAttempt, setConnectionAttempt] = useState(0)
   const [fields, setFields] = useStored<Field[]>("lf.fields.v1", [])
   const [template, setTemplate] = useStored("lf.template", "cu-cse")
   const [signCode, setSignCode] = useStored("lf.sign", false)
@@ -119,6 +114,8 @@ export default function App() {
   const [renderKey, setRenderKey] = useState("")
   const [rendering, setRendering] = useState(false)
   const [renderError, setRenderError] = useState("")
+  const [sharing, setSharing] = useState("")
+  const [shareError, setShareError] = useState("")
   const [view, setView] = useState<"edit" | "preview">("edit")
   const [revealKey, setRevealKey] = useState("start")
   const [autoMake, setAutoMake] = useState(false)
@@ -126,27 +123,32 @@ export default function App() {
   const [historyVersion, setHistoryVersion] = useState(0)
   const abort = useRef<AbortController | null>(null)
   const writingJob = useRef("")
+  const connected = meta !== null
 
   useEffect(() => {
-    getMeta(() => setWaking(true))
+    const controller = new AbortController()
+    const { signal } = controller
+    getMeta(() => { if (!signal.aborted) setWaking(true) }, signal)
       .then((m) => {
+        if (signal.aborted) return
         setWaking(false)
         setMeta(m)
-        if (!m.templates.some((t) => t.id === template)) setTemplate(m.templates[0]?.id ?? "cu-cse")
+        setTemplate((current) => m.templates.some((t) => t.id === current) ? current : m.templates[0]?.id ?? "cu-cse")
       })
       .catch((e: Error) => {
+        if (signal.aborted) return
         setWaking(false)
         setMetaError(e.message)
       })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+    return () => controller.abort()
+  }, [connectionAttempt, setTemplate])
 
   useEffect(() => {
     rememberInvite()
-    getSubjects()
-      .then(setCatalog)
-      .catch(() => {})
   }, [])
+  useEffect(() => {
+    if (connected) void getSubjects().then(setCatalog).catch(() => {})
+  }, [connected])
   // The student's own recent subjects first, then the ones everyone can pick.
   const subjectChoices = useMemo(
     () => [...recent, ...catalog.filter((c) => !recent.some((r) => r.name.toLowerCase() === c.name.toLowerCase()))],
@@ -158,7 +160,9 @@ export default function App() {
       .then(setMe)
       .catch(() => {})
   }, [])
-  useEffect(refreshMe, [refreshMe])
+  useEffect(() => {
+    if (connected) refreshMe()
+  }, [connected, refreshMe])
 
   // First visit: default fields. Every visit: the date starts as today.
   useEffect(() => {
@@ -179,22 +183,34 @@ export default function App() {
   // Say so now, instead of leaving download buttons that return "file wasn't available".
   const checkedJob = useRef("")
   useEffect(() => {
-    if (!job || writing || checkedJob.current === job.id) return
+    if (!connected || !job || writing || checkedJob.current === job.id) return
     checkedJob.current = job.id
-    fetch(`/api/jobs/${job.id}/alive`)
-      .then((r) => {
-        if (r.status === 404) {
-          setJob(null)
+    checkJob(job.id)
+      .then(() => {
+        if (checkedJob.current === job.id && job.pending) void follow(job.id, job.lastSeq ?? -1)
+      })
+      .catch((e: unknown) => {
+        if (checkedJob.current !== job.id) return
+        if (e instanceof ApiError && e.status === 404) {
+          setJob((current) => current?.id === job.id ? null : current)
           setRender(null)
-          setError("This report was cleared from the server when it was updated. Upload the sheet again to rebuild it.")
-        } else if (job.pending) {
-          // The page was closed while the report was being written: it carried on, so pick it up.
-          void follow(job.id, job.lastSeq ?? -1)
+          setView("edit")
+          setError("This report is no longer available on the server. Add the sheet again to rebuild it.")
         }
       })
-      .catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [job, writing, setJob])
+  }, [job, writing, setJob, connected])
+
+  useEffect(() => {
+    if (route || view !== "preview") return
+    const back = (event: Event) => {
+      event.preventDefault()
+      setView("edit")
+      window.scrollTo(0, 0)
+    }
+    window.addEventListener(BACK_EVENT, back)
+    return () => window.removeEventListener(BACK_EVENT, back)
+  }, [route, view])
 
   const tpl = meta?.templates.find((t) => t.id === template)
   const ordered = useMemo(() => documentOrder(fields), [fields])
@@ -233,6 +249,29 @@ export default function App() {
       el?.focus()
       el?.scrollIntoView({ block: "center", behavior: "smooth" })
     })
+  }
+
+  function openSection(id: string) {
+    setView("edit")
+    requestAnimationFrame(() => {
+      const section = document.getElementById(id)
+      section?.focus({ preventScroll: true })
+      section?.scrollIntoView({ block: "start" })
+    })
+  }
+
+  function clearReport() {
+    checkedJob.current = ""
+    setJob(null)
+    setRender(null)
+    setAutoMake(false)
+    setShareError("")
+    setRenderError("")
+    setSheetFile(null)
+    setSheetText("")
+    setNote("")
+    setError("")
+    openSection("s2")
   }
 
   const updateDraft = useCallback(
@@ -339,8 +378,10 @@ export default function App() {
   }
 
   async function write(fresh = false) {
-    if (!fresh && !sheetFile && !sheetText.trim()) {
-      setError("Add the experiment sheet first: choose a file or paste its text.")
+    const text = pasteMode ? sheetText.trim() : ""
+    const file = pasteMode ? null : sheetFile
+    if (!fresh && !file && !text) {
+      setError(pasteMode ? "Paste the experiment text first." : "Choose an experiment sheet first.")
       return
     }
     if (meta?.auth.required && !me?.user) {
@@ -351,8 +392,8 @@ export default function App() {
     const form = new FormData()
     if (fresh && job) form.append("from_job", job.id) // reuse the sheet already on the server
     else {
-      if (sheetFile) form.append("file", sheetFile)
-      if (sheetText.trim()) form.append("text", sheetText)
+      if (file) form.append("file", file)
+      if (text) form.append("text", text)
     }
     form.append("language", language)
     form.append("subject", subject)
@@ -365,10 +406,16 @@ export default function App() {
     abort.current = ctl
     setWriting(true)
     setError("")
+    setShareError("")
+    setRenderError("")
     setRender(null)
     setProgress({ stages: [{ stage: "read", text: "Reading your sheet" }], tasks: {} })
-    if (!fresh) setJob(null)
+    if (!fresh) {
+      checkedJob.current = ""
+      setJob(null)
+    }
     setView("preview")
+    window.scrollTo(0, 0)
     const flow: Flow = { jobId: "", draft: null, finished: false, failed: false, cached: false, seq: -1 }
     try {
       try {
@@ -427,7 +474,7 @@ export default function App() {
 
   async function removeFromServer() {
     if (!job) return
-    if (!window.confirm("Delete this report and its files from the server? Your details and saved reports in this browser stay.")) return
+    if (!window.confirm("Delete this report and its files from the server? Copies saved on this device stay.")) return
     try {
       await deleteJob(job.id)
     } catch (e) {
@@ -436,11 +483,7 @@ export default function App() {
         return
       }
     }
-    setJob(null)
-    setRender(null)
-    setSheetFile(null)
-    setSheetText("")
-    setView("edit")
+    clearReport()
     setError("Deleted. The report and its files are gone from the server.")
   }
 
@@ -487,6 +530,7 @@ export default function App() {
     if (!job || !meta) return
     setRendering(true)
     setRenderError("")
+    setShareError("")
     const key = currentKey
     try {
       const result = await renderReport(job.id, {
@@ -503,6 +547,19 @@ export default function App() {
       if (!handleExpired(e)) setRenderError((e as Error).message)
     } finally {
       setRendering(false)
+    }
+  }
+
+  async function shareFile(name: string) {
+    if (!job || !render || stale || sharing) return
+    setSharing(name)
+    setShareError("")
+    try {
+      await saveBlob(await fetchFile(job.id, name, render.render), name)
+    } catch (e) {
+      setShareError(`Couldn’t share the file. ${(e as Error).message} Try again.`)
+    } finally {
+      setSharing("")
     }
   }
 
@@ -545,7 +602,7 @@ export default function App() {
   )
 
   return (
-    <div className="app" data-view={route ? "preview" : view}>
+    <div className="app" data-view={route ? "preview" : view} data-info={!!route}>
       <aside className="rail">
         <header className="brand">
           <a href="/" className="brand__mark" aria-label="LabForge home">
@@ -556,37 +613,40 @@ export default function App() {
             </svg>
             LabForge
           </a>
-          <p className="brand__line">Your experiment sheet in, a finished lab report out.</p>
+          {!route && <p className="brand__line">Turn your experiment sheet into a lab report.</p>}
         </header>
 
-        <div className="viewswitch" role="tablist" aria-label="Screen">
-          <button role="tab" aria-selected={view === "edit"} onClick={() => setView("edit")}>
-            Fill in
-          </button>
-          <button role="tab" aria-selected={view === "preview"} onClick={() => setView("preview")}>
-            Preview
-          </button>
-        </div>
+        {!route && <nav className="viewswitch" aria-label="Report workspace">
+          <button type="button" aria-pressed={view === "edit"} onClick={() => openSection("s1")}>Create</button>
+          <button type="button" aria-pressed={view === "preview"} onClick={() => {
+            setView("preview")
+            window.scrollTo(0, 0)
+          }}>Preview</button>
+          <button type="button" onClick={() => openSection("history-title")}>Your reports</button>
+        </nav>}
 
         {waking && !meta && (
-          <p className="hint" role="status">
-            Starting the server. This takes up to a minute after a quiet spell, and then it's quick.
-          </p>
+          <p className="hint connection-status" role="status">Connecting to LabForge…</p>
         )}
         {metaError && (
-          <p className="alert" role="alert">
-            {metaError}
-          </p>
+          <div className="connection-status">
+            <p className="alert" role="alert">{metaError}</p>
+            <button type="button" className="btn btn--secondary" onClick={() => {
+              setMetaError("")
+              setWaking(true)
+              setConnectionAttempt((attempt) => attempt + 1)
+            }}>Retry connection</button>
+          </div>
         )}
 
         {meta && (meta.auth.required || me?.user) && <Account auth={meta.auth} me={me} onChange={setMe} />}
         {meta && me?.user && <AccountExtras me={me} pay={meta.pay} onChange={setMe} />}
 
         <section className="step" aria-labelledby="s1">
-          <h2 id="s1">
+          <h2 id="s1" tabIndex={-1}>
             <span className="step__n">1</span>Your details
           </h2>
-          <p className="hint">Saved in this browser for next time.</p>
+          <p className="hint">Saved on this device for next time.</p>
           <div className="fields">
             {you.map((f) => (
               <FieldRow key={f.id} field={f} onChange={(p) => setField(f.id, p)}
@@ -622,7 +682,7 @@ export default function App() {
         </section>
 
         <section className="step" aria-labelledby="s2">
-          <h2 id="s2">
+          <h2 id="s2" tabIndex={-1}>
             <span className="step__n">2</span>Experiment sheet
           </h2>
           <div className="fields">
@@ -670,7 +730,7 @@ export default function App() {
               )}
             </label>
           )}
-          <button type="button" className="link" onClick={() => setPasteMode((m) => !m)}>
+          <button type="button" className="link" onClick={() => { setPasteMode((m) => !m); setError("") }}>
             {pasteMode ? "Upload a file instead" : "Paste the text instead"}
           </button>
 
@@ -702,8 +762,8 @@ export default function App() {
             </p>
           )}
 
-          <button type="button" className="btn btn--primary btn--wide" onClick={() => write(false)} disabled={writing || !meta}>
-            {writing ? "Writing your report…" : "Write my report"}
+          <button type="button" className="btn btn--primary btn--wide" onClick={() => write(false)} disabled={writing || rendering || !meta}>
+            {writing ? "Writing your report…" : "Generate report"}
           </button>
           {writing && (
             <button type="button" className="link link--muted" onClick={stop}>
@@ -743,7 +803,7 @@ export default function App() {
 
         {job && meta && (
           <section className="step" aria-labelledby="s3">
-            <h2 id="s3">
+            <h2 id="s3" tabIndex={-1}>
               <span className="step__n">3</span>Check the report (optional)
             </h2>
             {job.cached && <p className="hint">This sheet was written before, so it came back instantly.</p>}
@@ -766,8 +826,8 @@ export default function App() {
 
         {job && meta && (
           <section className="step" aria-labelledby="s4">
-            <h2 id="s4">
-              <span className="step__n">4</span>Download
+            <h2 id="s4" tabIndex={-1}>
+              <span className="step__n">4</span>{native ? "Save or share" : "Export report"}
             </h2>
             <label className="check">
               <input type="checkbox" checked={signCode} onChange={(e) => setSignCode(e.target.checked)} />
@@ -811,23 +871,26 @@ export default function App() {
               </p>
             )}
             {render && (
-              <div className={`downloads${stale ? " downloads--stale" : ""}`}>
+              <div className="downloads">
                 {stale && <p className="hint">You've changed something since these were made. Update them first.</p>}
-                <div className="row">
-                  <a className="btn btn--secondary" href={fileUrl(job.id, render.docx, render.render)} download onClick={(e) => nativeSave(e, job.id, render.docx, render.render)}>
-                    Download Word file
-                  </a>
-                  {render.pdf && (
-                    <a className="btn btn--secondary" href={fileUrl(job.id, render.pdf, render.render)} download onClick={(e) => nativeSave(e, job.id, render.pdf!, render.render)}>
-                      Download PDF
+                {!stale && <div className="row">
+                  {[render.docx, render.pdf].map((name, index) => name && (native ? (
+                    <button key={name} type="button" className="btn btn--secondary" disabled={!!sharing || rendering}
+                      onClick={() => void shareFile(name)}>
+                      {sharing === name ? "Opening share sheet…" : `Share ${index ? "PDF" : "Word"}`}
+                    </button>
+                  ) : (
+                    <a key={name} className="btn btn--secondary" href={fileUrl(job.id, name, render.render)} download>
+                      Download {index ? "PDF" : "Word file"}
                     </a>
-                  )}
-                </div>
+                  )))}
+                </div>}
+                {shareError && <p className="alert" role="alert">{shareError}</p>}
                 {render.pdf_error && <p className="hint">{render.pdf_error}</p>}
                 {!render.pdf && !render.pdf_error && meta.pdf && (
                   <p className="hint">The Word file is ready. Press "Make the PDF" for a PDF and page previews.</p>
                 )}
-                {render.pages.length > 0 && (
+                {!stale && render.pdf && render.pages.length > 0 && (
                   <>
                     <p className="hint">
                       {render.pages.length} {render.pages.length === 1 ? "page" : "pages"}, exactly as they'll print:
@@ -835,9 +898,7 @@ export default function App() {
                     <ol className="pages">
                       {render.pages.map((p, i) => (
                         <li key={p}>
-                          <a href={fileUrl(job.id, render.pdf!, render.render)} target="_blank" rel="noopener">
-                            <img src={fileUrl(job.id, p, render.render)} alt={`Page ${i + 1}`} loading="lazy" />
-                          </a>
+                          <img src={fileUrl(job.id, p, render.render)} alt={`Page ${i + 1}`} loading="lazy" />
                         </li>
                       ))}
                     </ol>
@@ -847,24 +908,23 @@ export default function App() {
               </div>
             )}
             <div className="row row--between">
-              <button type="button" className="link link--muted" onClick={() => {
-                setJob(null)
-                setRender(null)
-                setSheetFile(null)
-                setSheetText("")
-                setView("edit")
-              }}>
+              <button type="button" className="link link--muted" onClick={clearReport} disabled={writing || rendering || !!sharing}>
                 Start a new report
               </button>
-              <button type="button" className="link link--muted" onClick={() => void removeFromServer()} disabled={writing}>
+              <button type="button" className="link link--muted" onClick={() => void removeFromServer()} disabled={writing || rendering || !!sharing}>
                 Delete this report from the server
               </button>
             </div>
           </section>
         )}
 
-        {me?.user && me.history_key && (
+        {me?.user && me.history_key ? (
           <History owner={me.user.email} historyKey={me.history_key} version={historyVersion} />
+        ) : (
+          <section className="step" aria-labelledby="history-title">
+            <h2 id="history-title" tabIndex={-1}>Your reports</h2>
+            <p className="hint">Sign in to keep finished reports on this device.</p>
+          </section>
         )}
 
         <footer className="railfoot">
@@ -884,6 +944,18 @@ export default function App() {
           <InfoPage route={route} meta={meta} />
         ) : (
           <>
+          {(writing || job) && <nav className="preview-actions" aria-label="Report actions">
+            {writing ? (
+              <button type="button" className="btn btn--secondary" onClick={stop}>Stop writing</button>
+            ) : (
+              <>
+                <button type="button" className="btn btn--secondary" onClick={() => openSection("s3")}>Review code</button>
+                <button type="button" className="btn btn--primary" onClick={() => openSection("s4")}>
+                  {native ? "Save or share" : "Export report"}
+                </button>
+              </>
+            )}
+          </nav>}
           <Paper
             template={tpl}
             fields={ordered}

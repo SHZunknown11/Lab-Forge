@@ -115,6 +115,22 @@ a {
   display: none;
 }
 
+.app[data-info="true"] .rail > :not(.brand):not(.railfoot) {
+  display: none;
+}
+
+.preview-actions {
+  display: none;
+}
+
+.step h2[tabindex] {
+  scroll-margin-top: 80px;
+}
+
+.connection-status .alert {
+  margin-bottom: 8px;
+}
+
 /* ── steps ──────────────────────────────────────────────────────── */
 
 .step {
@@ -554,7 +570,7 @@ textarea.code {
   cursor: pointer;
 }
 
-.filetabs button[aria-selected="true"] {
+.filetabs button[aria-pressed="true"] {
   border-color: var(--ink);
   color: var(--ink);
 }
@@ -621,10 +637,6 @@ textarea.code {
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-.downloads--stale .btn {
-  opacity: 0.6;
 }
 
 /* ── feedback ───────────────────────────────────────────────────── */
@@ -772,6 +784,32 @@ textarea.code {
   display: flex;
   flex-direction: column;
   align-items: center;
+}
+
+.paper-tools {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  margin-bottom: 10px;
+}
+
+.paper-tools .btn {
+  flex: none;
+}
+
+.paper-scroll {
+  width: 100%;
+}
+
+.paper-scroll .paper {
+  margin-inline: auto;
+}
+
+.paper-scroll[data-zoomed="true"] {
+  overflow-x: auto;
+  padding-bottom: 6px;
 }
 
 .paper-hint {
@@ -1528,7 +1566,7 @@ textarea.code {
 
   .viewswitch {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     position: sticky;
     top: 8px;
     z-index: 5;
@@ -1542,14 +1580,15 @@ textarea.code {
   .viewswitch button {
     border: 0;
     background: none;
-    padding: 9px;
+    padding: 8px 4px;
+    min-height: 44px;
     border-radius: 6px;
     font-weight: 700;
     color: var(--muted);
     cursor: pointer;
   }
 
-  .viewswitch button[aria-selected="true"] {
+  .viewswitch button[aria-pressed="true"] {
     background: #fff;
     color: var(--ink);
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
@@ -1559,8 +1598,13 @@ textarea.code {
     display: none;
   }
 
-  .app[data-view="preview"] .rail > :not(.brand):not(.viewswitch) {
+  .app[data-view="preview"] .rail > :not(.brand):not(.viewswitch):not(.connection-status) {
     display: none;
+  }
+
+  .app[data-info="true"] .railfoot {
+    display: flex;
+    margin-top: 0;
   }
 
   .app[data-view="preview"] .rail {
@@ -1569,6 +1613,45 @@ textarea.code {
 
   .bench {
     padding: 12px 8px 40px;
+  }
+
+  .preview-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px;
+    width: 100%;
+    max-width: 816px;
+    position: sticky;
+    top: 8px;
+    z-index: 4;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    background: var(--rail);
+    box-shadow: 0 2px 8px rgb(24 32 48 / 0.12);
+  }
+
+  .preview-actions .btn {
+    flex: 1 1 auto;
+  }
+
+  .rail .link,
+  .rail .btn,
+  .rail :is(input, select):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  .preview-actions .btn,
+  .paper-tools .btn,
+  .filetabs button {
+    min-height: 44px;
+  }
+
+  .rail .link {
+    padding-block: 10px;
+  }
+
+  .fieldrow__remove,
+  .feedback__thumb {
+    width: 44px;
+    height: 44px;
   }
 
   .paper {
