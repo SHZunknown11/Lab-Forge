@@ -1,6 +1,16 @@
 # LabForge
 
+[![CI](https://github.com/SHZunknown11/Lab-Forge/actions/workflows/ci.yml/badge.svg)](https://github.com/SHZunknown11/Lab-Forge/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/SHZunknown11/Lab-Forge)](https://github.com/SHZunknown11/Lab-Forge/releases/latest)
+[![Live demo](https://img.shields.io/badge/live%20demo-online-2ea44f)](https://labforge-e9yk.onrender.com/)
+
 **A free AI lab report generator, created by [Mohammad Taha](https://github.com/SHZunknown11), a student at Chandigarh University.**
+
+**Try it:** https://labforge-e9yk.onrender.com (free Render plan, so the first visit can take a minute to wake it).
+
+Python · FastAPI · React (Vite) · PostgreSQL · Docker
+
+![LabForge: your details on the left, a live preview of the report on the right](docs/screenshots/editor.png)
 
 Upload an experiment sheet, fill in your name, UID and subject, and download a
 finished lab report as Word or PDF: aim, objectives, working code, real output
