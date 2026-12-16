@@ -1860,3 +1860,63 @@ summary,
     row-gap: 14px;
   }
 }
+
+/* ── "Download the app" ───────────────────────────────────────── */
+
+.getapp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 6px 12px;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: var(--s1);
+  cursor: pointer;
+}
+
+.getapp:hover {
+  background: var(--ink);
+  color: #fff;
+}
+
+.getapp__dialog {
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--graphite);
+  box-shadow: 0 12px 40px rgb(20 24 30 / 0.3);
+}
+
+.getapp__dialog::backdrop {
+  background: rgb(20 24 30 / 0.55);
+}
+
+.getapp__body {
+  padding: 22px 22px 16px;
+}
+
+.getapp__body h2 {
+  margin: 0 0 10px;
+  font-size: var(--s3);
+}
+
+.getapp__body h3 {
+  margin: 16px 0 4px;
+  font-size: var(--s2);
+}
+
+.getapp__body ol {
+  margin: 8px 0 12px;
+  padding-left: 22px;
+}
+
+.getapp__body li {
+  margin: 4px 0;
+}

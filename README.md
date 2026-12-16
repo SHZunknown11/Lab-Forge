@@ -55,12 +55,16 @@ screenshots and learning outcomes, laid out the way your college wants it.
 
 ## Download
 
+On a phone, the site's **Download the app** button does this for you: Android phones get the
+app file straight away (`/download/android`, the latest release's `labforge-android.apk`), and
+iPhones get the Add to Home Screen steps.
+
 Every version is on the [Releases page](https://github.com/SHZunknown11/Lab-Forge/releases/latest):
 
 - **`labforge-vX.Y.Z.zip`**: the source with the web app already built. Unzip it and
   follow "Run it locally" below (you can skip the `npm` step). A `.sha256` file is
   next to it to check the download.
-- **Android app**: `labforge-vX.Y.Z-android*.apk`. Open it on the phone to install. It opens
+- **Android app**: `labforge-android.apk` (the same file as `labforge-vX.Y.Z-android*.apk`). Open it on the phone to install. It opens
   the live site full screen; see [apps/android](apps/android/README.md).
 - **iPhone and iPad**: no download needed. Open the site in Safari, tap Share, then
   *Add to Home Screen*; it opens full screen like an app.

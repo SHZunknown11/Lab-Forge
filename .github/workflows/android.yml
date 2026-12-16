@@ -84,6 +84,12 @@ jobs:
             cp apps/android/app/build/outputs/apk/release/app-release.apk "out/${name}.apk"
             cp apps/android/app/build/outputs/bundle/release/app-release.aab "out/${name}.aab"
           fi
+          # A fixed name as well, so the website's /download/android can always point at
+          # releases/latest/download/labforge-android.apk (the signed build once there is a key).
+          if [ -n "$RELEASE_TAG" ]; then
+            if [ -n "$SIGNED" ]; then cp "out/${name}.apk" out/labforge-android.apk
+            else cp "out/${name}-debug.apk" out/labforge-android.apk; fi
+          fi
           (cd out && sha256sum * > "${name}.sha256" && cat "${name}.sha256")
           "$ANDROID_HOME"/build-tools/*/aapt2 dump badging "out/${name}-debug.apk" 2>/dev/null \
             | grep -E "^package|^application-label|sdkVersion" || true
