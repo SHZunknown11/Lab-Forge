@@ -39,6 +39,13 @@ fingerprint from Play Console → App integrity too, comma-separated.)
 Debug builds are signed with a throwaway key, so they always show the URL bar, and each one
 must be uninstalled before the next is installed.
 
+## Google Play rules
+
+The app opens `/?app=android`. The page notes that (for the app's own tab only, never the
+student's ordinary Chrome tabs) and hides the Razorpay report packs: Play doesn't allow outside
+payments for digital goods in an app. Invites and rewarded ads still work, and so do the site's
+web ads (a TWA is Chrome, so AdSense runs as on the website).
+
 ## Settings
 
 - Site: repository variable `LABFORGE_APP_URL` (default `https://labforge-e9yk.onrender.com`).
