@@ -50,6 +50,10 @@ Every version is on the [Releases page](https://github.com/SHZunknown11/Lab-Forg
 - **`labforge-vX.Y.Z.zip`**: the source with the web app already built. Unzip it and
   follow "Run it locally" below (you can skip the `npm` step). A `.sha256` file is
   next to it to check the download.
+- **Android app**: `labforge-vX.Y.Z-android*.apk`. Open it on the phone to install. It opens
+  the live site full screen; see [apps/android](apps/android/README.md).
+- **iPhone and iPad**: no download needed. Open the site in Safari, tap Share, then
+  *Add to Home Screen*; it opens full screen like an app.
 - **Docker image**: everything student programs need, in one image:
 
   ```powershell
@@ -61,7 +65,7 @@ Every version is on the [Releases page](https://github.com/SHZunknown11/Lab-Forg
 Either way, copy `.env.example` to `.env` and add at least one free AI key. No keys
 come with any download. Maintainers publish a release by pushing a version tag
 (`git tag v0.1.0; git push origin v0.1.0`); `.github/workflows/release.yml` runs the
-tests, then builds and uploads both.
+tests, then builds and uploads all of them.
 
 ## Run it locally
 
@@ -120,6 +124,7 @@ sheet ─► extract text ─► condense (drop tutorial text, links, boilerplat
 | `core/gaps.py`, `core/notify.py` | Names what LabForge couldn't do; alerts the owner on Telegram or by email |
 | `core/payments.py` | Razorpay orders and signature checks for paid packs |
 | `apps/frontend/` | React app: the live page preview is the editor |
+| `apps/android/` | The Android app: a Trusted Web Activity around the live site, built by `.github/workflows/android.yml` |
 
 ## Configuration
 
