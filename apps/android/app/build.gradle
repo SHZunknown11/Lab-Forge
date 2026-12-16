@@ -1,0 +1,66 @@
+// LabForge for Android: a Trusted Web Activity. It opens the live site full screen in the
+// phone's Chrome (sign-ins, uploads and downloads all work as on the web), so the app never
+// needs updating when the site changes. Settings come from the environment, so CI can build it:
+//   LABFORGE_APP_URL       the site to open (default: the Render address)
+//   ANDROID_VERSION_NAME   e.g. 0.2.2 (CI passes the tag)      ANDROID_VERSION_CODE   e.g. 202
+//   ANDROID_KEYSTORE, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+//                          release signing; without them only the debug build is signed.
+
+plugins {
+    id "com.android.application"
+}
+
+def env = System.getenv()
+def siteUrl = (env.LABFORGE_APP_URL ?: "https://labforge-e9yk.onrender.com").replaceAll('/+$', '')
+def siteHost = new URI(siteUrl).host
+def keystore = env.ANDROID_KEYSTORE ? file(env.ANDROID_KEYSTORE) : null
+
+android {
+    namespace "in.labforge.app"
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "in.labforge.app"
+        minSdk 24
+        targetSdk 36
+        versionCode((env.ANDROID_VERSION_CODE ?: "1") as int)
+        versionName(env.ANDROID_VERSION_NAME ?: "0.0.0-dev")
+        manifestPlaceholders = [hostName: siteHost, defaultUrl: siteUrl + "/"]
+        resValue "string", "asset_statements",
+            '[{ "relation": ["delegate_permission/common.handle_all_urls"], "target": {"namespace": "web", "site": "https://' + siteHost + '"}}]'
+    }
+
+    signingConfigs {
+        if (keystore != null && keystore.exists()) {
+            release {
+                storeFile keystore
+                storePassword env.ANDROID_KEYSTORE_PASSWORD
+                keyAlias env.ANDROID_KEY_ALIAS
+                keyPassword env.ANDROID_KEY_PASSWORD
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keystore != null && keystore.exists()) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError true
+        checkReleaseBuilds true
+    }
+}
+
+dependencies {
+    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.8.0"
+}
