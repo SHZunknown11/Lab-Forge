@@ -7,6 +7,11 @@ out="${2:-emulator}"
 mkdir -p "$out"
 
 adb wait-for-device
+# A fresh emulator's Chrome opens on its welcome screen; a real phone's Chrome is already set up.
+# Skip the welcome screen the way Chrome's own test setup does.
+adb shell 'echo "_ --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line'
+adb shell am set-debug-app --persistent com.android.chrome
+adb shell am force-stop com.android.chrome
 adb install -r "$apk"
 adb logcat -c
 adb shell am start -W -n in.labforge.app/com.google.androidbrowserhelper.trusted.LauncherActivity
