@@ -7,6 +7,7 @@ import { creditsLine, rememberInvite } from "./account"
 import { Account } from "./components/Account"
 import { AccountExtras } from "./components/AccountExtras"
 import { AdSlot } from "./components/AdSlot"
+import { GetApp } from "./components/GetApp"
 import { History } from "./components/History"
 import { HomeIntro, InfoPage } from "./components/InfoPage"
 import { AUTHOR, AUTHOR_PATH } from "./content"
@@ -342,8 +343,11 @@ export default function App() {
   }
 
   async function write(fresh = false) {
-    if (!fresh && !sheetFile && !sheetText.trim()) {
-      setError("Add the experiment sheet first: choose a file or paste its text.")
+    // Send what is on screen: the pasted text in paste mode, otherwise the chosen file.
+    const text = pasteMode ? sheetText.trim() : ""
+    const file = pasteMode ? null : sheetFile
+    if (!fresh && !file && !text) {
+      setError(pasteMode ? "Paste the experiment text first." : "Choose an experiment sheet first.")
       return
     }
     if (meta?.auth.required && !me?.user) {
@@ -354,8 +358,8 @@ export default function App() {
     const form = new FormData()
     if (fresh && job) form.append("from_job", job.id) // reuse the sheet already on the server
     else {
-      if (sheetFile) form.append("file", sheetFile)
-      if (sheetText.trim()) form.append("text", sheetText)
+      if (file) form.append("file", file)
+      if (text) form.append("text", text)
     }
     form.append("language", language)
     form.append("subject", subject)
@@ -560,6 +564,7 @@ export default function App() {
             LabForge
           </a>
           <p className="brand__line">Your experiment sheet in, a finished lab report out.</p>
+          <GetApp />
         </header>
 
         <div className="viewswitch" role="tablist" aria-label="Screen">

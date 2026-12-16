@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { inAndroidApp } from "../account"
 import { buyPack } from "../pay"
 import type { Me, Meta } from "../types"
 
@@ -8,7 +9,10 @@ export function AccountExtras({ me, pay, onChange }: { me: Me; pay: Meta["pay"];
   const [error, setError] = useState("")
   const [copied, setCopied] = useState(false)
   const invite = me.referral?.enabled ? me.referral : null
-  if (!me.user || (!pay.enabled && !invite)) return null
+  // Google Play doesn't allow outside payments for digital goods in an app, so the Android app
+  // offers invites (and rewarded ads) but no packs.
+  const canBuy = pay.enabled && !inAndroidApp()
+  if (!me.user || (!canBuy && !invite)) return null
 
   const buy = async (id: string) => {
     setBusy(id)
@@ -31,7 +35,7 @@ export function AccountExtras({ me, pay, onChange }: { me: Me; pay: Meta["pay"];
 
   return (
     <section className="account account--more" aria-label="Get more reports">
-      {pay.enabled && (
+      {canBuy && (
         <div className="account__block">
           <h2>Buy reports</h2>
           <div className="packs">

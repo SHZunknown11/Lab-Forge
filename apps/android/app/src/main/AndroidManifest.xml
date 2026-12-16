@@ -23,7 +23,7 @@
             android:exported="false">
             <meta-data
                 android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL"
-                android:value="${defaultUrl}" />
+                android:value="${siteRoot}" />
         </activity>
 
         <activity
