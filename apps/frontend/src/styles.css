@@ -39,6 +39,8 @@ body {
   color: var(--graphite);
   font: 400 var(--s2) / 1.5 var(--ui);
   -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 button,
@@ -64,6 +66,7 @@ a {
   display: grid;
   grid-template-columns: minmax(360px, 440px) 1fr;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .rail {
@@ -75,6 +78,7 @@ a {
   flex-direction: column;
   gap: 8px;
   height: 100vh;
+  height: 100dvh;
   overflow-y: auto;
   position: sticky;
   top: 0;
@@ -1223,6 +1227,7 @@ textarea.code {
   display: grid;
   place-items: center;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .admin__gate {
@@ -1785,5 +1790,73 @@ textarea.code {
 
   .admin__tabs {
     flex-wrap: wrap;
+  }
+}
+
+/* ── iPhone and iPad ───────────────────────────────────────────── */
+
+/* viewport-fit=cover lets the page run under the notch and the home bar; keep content out of them.
+   On other devices env() is 0, so the max() leaves the usual padding. */
+.rail {
+  padding-left: max(28px, env(safe-area-inset-left));
+  padding-top: max(28px, env(safe-area-inset-top));
+}
+
+.bench {
+  padding-right: max(32px, env(safe-area-inset-right));
+  padding-bottom: max(64px, calc(env(safe-area-inset-bottom) + 24px));
+}
+
+.adbreak {
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+
+@media (max-width: 900px) {
+  .rail {
+    padding: max(20px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) 20px
+      max(18px, env(safe-area-inset-left));
+  }
+
+  .bench {
+    padding-left: max(8px, env(safe-area-inset-left));
+    padding-right: max(8px, env(safe-area-inset-right));
+    padding-bottom: max(40px, calc(env(safe-area-inset-bottom) + 16px));
+  }
+
+  .viewswitch {
+    top: max(8px, env(safe-area-inset-top));
+  }
+}
+
+/* Safari on iPhone zooms the whole page into any field whose text is under 16px, and doesn't
+   zoom back out. 16px stops that. Only iOS gets this rule (the touch-callout check). */
+@supports (-webkit-touch-callout: none) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Taps: no grey flash, and buttons don't wait for a double-tap zoom. */
+a,
+button,
+label,
+summary,
+[role="button"] {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+/* Fingers, not a mouse: give the small footer links a taller tap area without moving the text. */
+@media (pointer: coarse) {
+  .railfoot > a {
+    padding: 10px 0;
+    margin: -10px 0;
+  }
+
+  .railfoot {
+    row-gap: 14px;
   }
 }

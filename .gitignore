@@ -72,3 +72,12 @@ promo-output*/
 
 # Frontend prerender build
 apps/frontend/dist-ssr/
+
+# Android app (apps/android): Gradle state and anything signed. The signing key lives in
+# GitHub secrets, never in the repository.
+.gradle/
+local.properties
+*.keystore
+*.jks
+*.apk
+*.aab
