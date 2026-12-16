@@ -271,6 +271,15 @@ def test_assetlinks_for_the_android_app(client, monkeypatch):
     assert links[0]["target"]["package_name"] == "com.example.labforge"
 
 
+def test_download_android_sends_the_latest_app(client, monkeypatch):
+    res = client.get("/download/android", follow_redirects=False)
+    assert res.status_code == 302 and res.headers["cache-control"] == "no-store"
+    assert res.headers["location"].endswith("/releases/latest/download/labforge-android.apk")
+    monkeypatch.setenv("LABFORGE_ANDROID_URL", "https://play.google.com/store/apps/details?id=in.labforge.app")
+    res = client.get("/download/android", follow_redirects=False)
+    assert res.headers["location"].startswith("https://play.google.com/")
+
+
 def test_pages_get_their_own_title_and_a_nonce(monkeypatch):
     from starlette.requests import Request
 

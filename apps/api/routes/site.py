@@ -12,7 +12,7 @@ import time
 from functools import lru_cache
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from apps.api import config
@@ -206,9 +206,22 @@ def ads_txt():
     return PlainTextResponse(f"google.com, {match.group(1)}, DIRECT, f08c47fec0942fa0\n")
 
 
+# The release workflow (android.yml) attaches the app under this fixed name too, so the latest
+# release always has it.
+ANDROID_APK = "https://github.com/SHZunknown11/Lab-Forge/releases/latest/download/labforge-android.apk"
+
+
+@router.get("/download/android", include_in_schema=False)
+def download_android():
+    """The website's "Download the app" button on Android: the latest app (apps/android).
+    LABFORGE_ANDROID_URL points it elsewhere, e.g. the Play Store page once the app is listed."""
+    target = os.environ.get("LABFORGE_ANDROID_URL", "").strip() or ANDROID_APK
+    return RedirectResponse(target, status_code=302, headers={"Cache-Control": "no-store"})
+
+
 @router.get("/.well-known/assetlinks.json", include_in_schema=False)
 def assetlinks():
-    """Digital Asset Links for the Android app (Trusted Web Activity), once it exists."""
+    """Digital Asset Links for the Android app (Trusted Web Activity): hides its URL bar."""
     package = os.environ.get("ANDROID_APP_PACKAGE", "").strip()
     prints = [p.strip() for p in os.environ.get("ANDROID_APP_SHA256", "").split(",") if p.strip()]
     if not package or not prints:
