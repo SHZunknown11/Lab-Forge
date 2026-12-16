@@ -8,6 +8,7 @@ mkdir -p "$out"
 
 adb wait-for-device
 adb install -r "$apk"
+adb logcat -c
 adb shell am start -W -n in.labforge.app/com.google.androidbrowserhelper.trusted.LauncherActivity
 
 # The site may be waking up (Render's free plan sleeps), so allow a few minutes.
@@ -21,11 +22,14 @@ for i in $(seq 1 30); do
     echo "LabForge is on screen after $((i * 10))s."
     exit 0
   fi
-  echo "waiting for the page ($((i * 10))s)"
+  top=$(adb shell dumpsys activity activities | grep -m1 -E "topResumedActivity" || true)
+  echo "waiting for the page ($((i * 10))s): ${top##* u0 }"
 done
 
 adb exec-out screencap -p > "$out/screen.png" || true
 adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" > "$out/activity.txt" || true
 cat "$out/activity.txt"
+adb logcat -d > "$out/logcat.txt" || true
+grep -E "AndroidRuntime|FATAL|labforge|TWA|TrustedWeb|androidbrowserhelper|customtabs" "$out/logcat.txt" | tail -60 || true
 echo "The page never appeared." >&2
 exit 1
