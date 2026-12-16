@@ -18,6 +18,16 @@ import { ROUTES, pageTitle, type Route } from "./routes"
 import { defaultFields, documentOrder, today, uid, useStored, type RecentSubject } from "./store"
 import type { Draft, DraftEvent, Field, Me, Meta, RenderResult, SavedJob, Task } from "./types"
 
+/* File types for the sheet picker. The extensions are what the server reads; the MIME types are
+   there for iPhone and iPad, whose Files picker matches by type and greys out what it can't map. */
+const SHEET_ACCEPT = [
+  ".pdf,.docx,.pptx,.txt,.md,.zip,.html,.java,.py,.js,.jsx,.c,.cpp,.m,.sql",
+  "application/pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "application/zip,application/x-zip-compressed,text/plain,text/markdown,text/html",
+].join(",")
+
 const EMPTY_PROGRESS: Progress = { stages: [], tasks: {} }
 
 function readRoute(): Route {
@@ -647,7 +657,7 @@ export default function App() {
             <label className={`dropzone${sheetFile ? " dropzone--has" : ""}`}>
               <input
                 type="file"
-                accept=".pdf,.docx,.pptx,.txt,.md,.zip,.html,.java,.py,.js,.jsx,.c,.cpp,.m,.sql"
+                accept={SHEET_ACCEPT}
                 onChange={(e) => setSheetFile(e.target.files?.[0] ?? null)}
               />
               {sheetFile ? (
