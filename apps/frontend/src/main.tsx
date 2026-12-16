@@ -7,6 +7,10 @@ import "@fontsource/tinos/700.css"
 import "@fontsource/cousine/400.css"
 import "./styles.css"
 import App from "./App"
+import { rememberAppLaunch } from "./account"
+
+// Before anything reads the address: notes an Android-app launch and drops its ?app= marker.
+rememberAppLaunch()
 
 const Admin = lazy(() => import("./components/Admin"))
 const admin = location.pathname.replace(/\/+$/, "") === "/admin"

@@ -25,7 +25,8 @@ android {
         targetSdk 36
         versionCode((env.ANDROID_VERSION_CODE ?: "1") as int)
         versionName(env.ANDROID_VERSION_NAME ?: "0.0.0-dev")
-        manifestPlaceholders = [hostName: siteHost, defaultUrl: siteUrl + "/"]
+        // ?app=android tells the page it runs in the app (no outside payments there: Play policy).
+        manifestPlaceholders = [hostName: siteHost, siteRoot: siteUrl + "/", defaultUrl: siteUrl + "/?app=android"]
         resValue "string", "asset_statements",
             '[{ "relation": ["delegate_permission/common.handle_all_urls"], "target": {"namespace": "web", "site": "https://' + siteHost + '"}}]'
     }

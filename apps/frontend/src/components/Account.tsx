@@ -99,10 +99,10 @@ export function Account({ auth, me, onChange }: {
           </p>
           <label className="field">
             <span>Code from the email</span>
-            <input value={code} inputMode="numeric" autoComplete="one-time-code" maxLength={8} autoFocus
-              placeholder="123456" onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+            <input value={code} inputMode="numeric" autoComplete="one-time-code" autoFocus
+              placeholder="123456" onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} />
           </label>
-          <button type="submit" className="btn btn--primary btn--wide" disabled={busy || code.length < 6}>
+          <button type="submit" className="btn btn--primary btn--wide" disabled={busy || code.length !== 6}>
             {busy ? "Checking…" : "Sign in"}
           </button>
           <div className="row row--between">
