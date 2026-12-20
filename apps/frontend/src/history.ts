@@ -141,5 +141,11 @@ export async function reportFile(owner: string, keyB64: string, job: string, kin
   return new Blob([await unseal(key, sealed)], { type })
 }
 
+/** The account was deleted: everything it saved on this device goes too. */
+export const removeAllReports = (owner: string) =>
+  withStore("readwrite", async (store) => {
+    for (const id of await done(store.index("owner").getAllKeys(owner))) await done(store.delete(id))
+  })
+
 export const removeReport = (owner: string, job: string) =>
   withStore("readwrite", (store) => done(store.delete(rowId(owner, job))).then(() => undefined))

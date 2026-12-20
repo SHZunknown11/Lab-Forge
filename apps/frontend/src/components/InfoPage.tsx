@@ -1,19 +1,31 @@
+import { useState } from "react"
 import { AUTHOR, AUTHOR_PATH, TAGLINE, faqFor } from "../content"
 import type { Route } from "../routes"
-import type { Meta } from "../types"
+import { inAndroidApp } from "../account"
+import type { Me, Meta } from "../types"
+import { Account } from "./Account"
+import { DeleteAccount } from "./DeleteAccount"
 
 const CONTACT = (import.meta.env.VITE_CONTACT_EMAIL as string | undefined)?.trim() || ""
-const UPDATED = "15 November 2026"
+const UPDATED = "20 December 2026"
+const GONE_DAYS = 35 // core/accounts.py
+const ISSUES = "https://github.com/SHZunknown11/Lab-Forge/issues"
 
 function Contact() {
   return CONTACT ? (
     <a href={`mailto:${CONTACT}`}>{CONTACT}</a>
   ) : (
-    <span>the contact address on this site's GitHub page</span>
+    <a href={ISSUES} target="_blank" rel="noopener noreferrer">LabForge's page on GitHub</a>
   )
 }
 
-export function InfoPage({ route, meta }: { route: Exclude<Route, "">; meta: Meta | null }) {
+export function InfoPage({ route, meta, me = null, onMe, onDeleted }: {
+  route: Exclude<Route, "">
+  meta: Meta | null
+  me?: Me | null
+  onMe?: (me: Me) => void
+  onDeleted?: () => void
+}) {
   return (
     <article className="info">
       <a className="info__back" href="/">
@@ -24,6 +36,7 @@ export function InfoPage({ route, meta }: { route: Exclude<Route, "">; meta: Met
       {route === "about" && <About />}
       {route === "privacy" && <Privacy meta={meta} />}
       {route === "terms" && <Terms />}
+      {route === "delete-account" && <DeletePage meta={meta} me={me} onMe={onMe} onDeleted={onDeleted} />}
       {route === "mohammad-taha" && <Maker />}
       <nav className="info__more" aria-label="More pages">
         <a href="/guide">Guide</a>
@@ -31,6 +44,7 @@ export function InfoPage({ route, meta }: { route: Exclude<Route, "">; meta: Met
         <a href="/about">How it works</a>
         <a href="/privacy">Privacy</a>
         <a href="/terms">Terms</a>
+        <a href="/delete-account">Delete your account</a>
         <a href={AUTHOR_PATH}>About the maker</a>
       </nav>
     </article>
@@ -99,7 +113,7 @@ function Faq({ meta }: { meta: Meta | null }) {
   return (
     <>
       <h1>Frequently asked questions</h1>
-      {faqFor(meta?.limits.daily ?? 10).map((x) => (
+      {faqFor(meta?.limits.daily ?? 10, inAndroidApp()).map((x) => (
         <section key={x.q}>
           <h2>{x.q}</h2>
           <p>{x.a}</p>
@@ -230,6 +244,73 @@ function About() {
   )
 }
 
+/** The page Google Play links to. It works without the app: sign in here and delete, or write to us. */
+function DeletePage({ meta, me, onMe, onDeleted }: {
+  meta: Meta | null
+  me: Me | null
+  onMe?: (me: Me) => void
+  onDeleted?: () => void
+}) {
+  const [deleted, setDeleted] = useState(false)
+  return (
+    <>
+      <h1>Delete your LabForge account</h1>
+      <p>
+        You can delete your LabForge account and the data linked to it at any time, in the LabForge Android app or on
+        this website. It happens at once and can't be undone.
+      </p>
+      {deleted && <p className="notice" role="status">Your account and its data have been deleted.</p>}
+      {!deleted && meta && onMe && (me?.user ? (
+        <section className="account" aria-label="Your account">
+          <p className="account__who">Signed in as <b>{me.user.email}</b></p>
+          <DeleteAccount me={me} onDeleted={() => {
+            onDeleted?.()
+            setDeleted(true)
+          }} />
+        </section>
+      ) : (
+        <Account auth={meta.auth} me={null} onChange={onMe} title="Sign in to delete your account" />
+      ))}
+      <h2>How to delete it</h2>
+      <ol>
+        <li>Sign in with the email address of the account, in the app or here.</li>
+        <li>Choose "Delete my account". In the app it is under your email address, at the top of the first screen.</li>
+        <li>Confirm.</li>
+      </ol>
+      {CONTACT && (
+        <p>
+          Can't sign in? Write to <Contact /> and say which account to delete. We may ask you to show that the address
+          is yours, and we aim to delete it within 7 days.
+        </p>
+      )}
+      <h2>What is deleted</h2>
+      <ul>
+        <li>Your account: your email address, sign-ins, free and extra reports, and invites.</li>
+        <li>Your reports and their files on our server, with their rows in the activity log.</li>
+        <li>The copies we keep of sessions that went wrong.</li>
+        <li>Your details and the reports saved under "Your reports" on the device you delete from.</li>
+      </ul>
+      <h2>What is kept</h2>
+      <ul>
+        <li>
+          A one-way code made from your email address, with how many free reports you had used, for {GONE_DAYS} days.
+          It can't be turned back into your address. It is there so that deleting an account and signing up again
+          doesn't give more free reports.
+        </li>
+        <li>
+          If you bought reports: the order number, amount and payment id, which accounting rules require. They are no
+          longer linked to you.
+        </li>
+        <li>Written sheets in the shared cache and counts of what LabForge couldn't do. Neither says who you are.</li>
+      </ul>
+      <p>
+        Want to delete a single report and keep your account? Use "Delete this report from the server" in the download
+        step.
+      </p>
+    </>
+  )
+}
+
 function Privacy({ meta }: { meta: Meta | null }) {
   const ttl = meta?.job_ttl_hours ?? 24
   const logDays = meta?.log_days ?? 14
@@ -240,9 +321,12 @@ function Privacy({ meta }: { meta: Meta | null }) {
       <h1>Privacy policy</h1>
       <p>Last updated {UPDATED}.</p>
       <p>
-        This policy explains what LabForge collects when you use the website, why, how long it is kept, who else
-        receives it, and how to have it deleted. Questions and requests: <Contact />.
+        This policy explains what LabForge collects when you use the website or the LabForge Android app, why, how long
+        it is kept, who else receives it, and how to have it deleted. The app shows this same website; it asks for no
+        access to your contacts, location, camera or files, except the files you choose to upload. LabForge is run by{" "}
+        {AUTHOR.name}. Questions and requests: <Contact />.
       </p>
+      <p>Everything sent between your device and LabForge is encrypted on the way (HTTPS).</p>
 
       <h2>Your account</h2>
       <p>
@@ -300,7 +384,8 @@ function Privacy({ meta }: { meta: Meta | null }) {
           written, we keep a copy of that session so we can find out why and fix it: the sheet text (without your
           details from its header), the code, including code you changed yourself, its input, its output and the error
           messages, together with your account's email address. It is kept for {flagDays} days and is seen only by the
-          person who runs LabForge. This copy stays for those {flagDays} days even if you delete the report.
+          person who runs LabForge. This copy stays for those {flagDays} days even if you delete the report; it is deleted
+          if you delete your account.
         </li>
         <li>
           <b>A count of what we couldn't do</b>, for example "MATLAB can't be run" or a library that isn't installed:
@@ -357,7 +442,13 @@ function Privacy({ meta }: { meta: Meta | null }) {
           Remove a saved report from your device under "Your reports", or clear everything saved on your device by
           clearing this site's data in your browser.
         </li>
-        <li>Sign out at any time. To delete your account and everything linked to it, write to us.</li>
+        <li>
+          Sign out at any time. To delete your account and everything linked to it, choose "Delete my account" under
+          your email address, or use the <a href="/delete-account">delete your account</a> page. It happens at once.
+          For {GONE_DAYS} days we keep a one-way code made from your email address and how many free reports you had
+          used, so that signing up again doesn't give more of them. Records of payments are kept, no longer linked to
+          you.
+        </li>
         <li>
           Ask us what we hold about you, to correct it or to delete it, or raise a complaint, by writing to <Contact />.
           We aim to answer within 7 days.
@@ -394,6 +485,7 @@ function Terms() {
         </li>
         <li>One account per student. Don't share your account or your sign-in codes, and don't make extra accounts.</li>
         <li>You are responsible for what is done with your account.</li>
+        <li>You can <a href="/delete-account">delete your account</a> whenever you want.</li>
         <li>
           We may suspend or close an account that breaks these terms, and we may stop offering accounts to an email
           domain.
@@ -406,17 +498,10 @@ function Terms() {
         advertisement for an extra report, a limited number of times a day; the report is added only when the ad has
         played to the end, and we can't promise an ad will always be available. Watching ads is never required.
         Free and extra reports have no cash value, can't be transferred or refunded, and unused free reports don't
-        carry over. Trying to get around the limits, for example with several accounts, automated requests or
+        carry over. If you stop a report after its text has arrived, it counts. Trying to get around the limits, for example with several accounts, automated requests or
         claiming ad reports without watching the ad, isn't allowed and can get an account closed.
       </p>
-      <h2>Buying reports</h2>
-      <p>
-        When packs are on sale you can buy extra reports. Payments are handled by Razorpay. The reports are added
-        to your account as soon as the payment is confirmed and they don't expire. Because they are delivered at
-        once, a pack can't be returned once its reports have been added. If you were charged and the reports
-        didn't arrive, write to us within 7 days with the payment id and we will add them or refund the payment.
-        Prices can change; a pack you already bought doesn't.
-      </p>
+      {inAndroidApp() ? null : <BuyingTerms />}
       <h2>Notes and invites</h2>
       <p>
         A report with a personal note is written for you and uses more reports than an ordinary one; the number is
@@ -459,6 +544,22 @@ function Terms() {
       <h2>Contact</h2>
       <p>
         Questions about these terms: <Contact />.
+      </p>
+    </>
+  )
+}
+
+/** Not shown in the Android app: packs aren't sold there. */
+function BuyingTerms() {
+  return (
+    <>
+      <h2>Buying reports</h2>
+      <p>
+        When packs are on sale you can buy extra reports. Payments are handled by Razorpay. The reports are added
+        to your account as soon as the payment is confirmed and they don't expire. Because they are delivered at
+        once, a pack can't be returned once its reports have been added. If you were charged and the reports
+        didn't arrive, write to us within 7 days with the payment id and we will add them or refund the payment.
+        Prices can change; a pack you already bought doesn't.
       </p>
     </>
   )

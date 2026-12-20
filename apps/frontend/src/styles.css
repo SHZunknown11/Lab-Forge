@@ -431,6 +431,15 @@ textarea.code {
   font-weight: 400;
 }
 
+.btn--danger {
+  background: var(--margin);
+  color: #fff;
+}
+
+.btn--danger:hover:not(:disabled) {
+  background: #9d232b;
+}
+
 .btn--wide {
   width: 100%;
 }
@@ -1664,6 +1673,26 @@ textarea.code {
 
 .account .hint {
   margin: 0;
+}
+
+.account__delete {
+  display: grid;
+  flex: 1 0 100%;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+
+.account__delete p {
+  margin: 0;
+}
+
+.notice {
+  padding: 10px 12px;
+  border: 1px solid var(--ok);
+  border-radius: 8px;
+  background: #eef8f1;
 }
 
 .history__list {

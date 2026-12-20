@@ -1,3 +1,4 @@
+import { inAndroidApp } from "./account"
 import type { AdOffer, Draft, DraftEvent, Explanation, Me, Meta, RenderResult, Task } from "./types"
 
 export class ApiError extends Error {
@@ -36,6 +37,7 @@ const CLIENT = clientId()
 function withClient(init: RequestInit = {}): RequestInit {
   const headers = new Headers(init.headers)
   headers.set("X-Client-Id", CLIENT)
+  if (inAndroidApp()) headers.set("X-LabForge-App", "android") // so messages never offer packs there
   return { ...init, headers }
 }
 
@@ -221,6 +223,8 @@ export const verifyCode = (email: string, code: string, ref = "") =>
   json<Me>(post("/api/auth/verify", { email, code, ref }))
 
 export const signOut = () => json<{ ok: boolean }>(post("/api/auth/logout"))
+
+export const deleteAccount = () => json<{ ok: boolean }>(post("/api/account/delete", { confirm: "delete my account" }))
 
 /** A finished file as bytes, to keep on this device. */
 export async function fetchFile(job: string, name: string, render: string): Promise<Blob> {
