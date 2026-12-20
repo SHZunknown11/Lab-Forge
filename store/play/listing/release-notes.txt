@@ -1,0 +1,5 @@
+First release on Google Play.
+• Experiment sheet in, lab report out, as a Word file or PDF
+• Programs are run, and the report shows their real output
+• Explanations and viva questions for each program
+• Reports saved on your phone, locked to your account

@@ -27,7 +27,7 @@
         </activity>
 
         <activity
-            android:name="com.google.androidbrowserhelper.trusted.LauncherActivity"
+            android:name=".LauncherActivity"
             android:exported="true"
             android:label="@string/app_name">
 
@@ -49,7 +49,12 @@
             <meta-data
                 android:name="android.support.customtabs.trusted.SPLASH_SCREEN_FADE_OUT_DURATION"
                 android:value="300" />
-            <!-- Without Chrome (or another TWA browser) on the phone, open the site in a WebView. -->
+            <!-- Chrome keeps showing the splash picture until the page is ready. -->
+            <meta-data
+                android:name="android.support.customtabs.trusted.FILE_PROVIDER_AUTHORITY"
+                android:value="${applicationId}.splash" />
+            <!-- Without any browser that has tabs for apps, open the site in a WebView
+                 (LauncherActivity uses the browser's own tab when there is one). -->
             <meta-data
                 android:name="android.support.customtabs.trusted.FALLBACK_STRATEGY"
                 android:value="webview" />
@@ -67,6 +72,17 @@
                 <data android:scheme="https" android:host="${hostName}" />
             </intent-filter>
         </activity>
+
+        <!-- Hands the splash picture, and nothing else, to Chrome. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.splash"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/splash_paths" />
+        </provider>
 
         <activity
             android:name="com.google.androidbrowserhelper.trusted.WebViewFallbackActivity"
