@@ -41,6 +41,7 @@ from core.schemas import RenderRequest, Task
 
 router = APIRouter(prefix="/api", tags=["reports"])
 STOPPED = "Stopped by the student."
+NOTE_MARK = "\n\nStudent's note: "
 
 
 # ── problems worth the owner's attention ───────────────────────────
@@ -71,7 +72,7 @@ def record_gaps(job_id: str, tasks: list[dict], user: dict | None, subject: str 
 # ── the draft ──────────────────────────────────────────────────────
 
 @router.post("/drafts")
-async def create_draft(
+def create_draft(  # not async: reading the sheet and the database would hold up every other visitor
     request: Request,
     file: UploadFile | None = File(None),
     text: str = Form(""),
@@ -93,8 +94,10 @@ async def create_draft(
         raw = (previous / "sheet.txt").read_text(encoding="utf-8")
     elif from_job:
         raise HTTPException(404, "This report expired on the server. Upload the sheet again to start over.")
+    if previous is not None and ((file is not None and file.filename) or text.strip()):
+        raise HTTPException(422, "Writing a report again uses the sheet it was made from. Start a new report for a new sheet.")
     if file is not None and file.filename:
-        data = await file.read(MAX_UPLOAD + 1)
+        data = file.file.read(MAX_UPLOAD + 1)
         if len(data) > MAX_UPLOAD:
             raise HTTPException(413, f"That file is over {MAX_UPLOAD // (1024 * 1024)} MB. Upload only the experiment sheet.")
         try:
@@ -112,20 +115,24 @@ async def create_draft(
     # report is written for it (not taken from the shared cache) and a rewrite keeps it.
     note = " ".join(note.split())[:NOTE_MAX] if previous is None else ""
     if note:
-        sheet += f"\n\nStudent's note: {note}"
+        sheet += f"{NOTE_MARK}{note}"
 
     language = (language or "auto").lower()
     language = language if language in LANGUAGE_LABELS or language == "auto" else "auto"
     subject = subject.strip()[:120]
     cache = DraftCache()
     hit = not fresh and cache.get(DraftCache.key(sheet, language)) is not None
-    # Writing the same sheet again (from_job) is part of the report already paid for.
-    pays = user is not None and login_required() and not owner and previous is None
-    cost = 1 + (note_extra_cost() if note else 0)
+    # Writing the same sheet again (from_job) is part of the report already paid for. One whose
+    # credit went back (stopped, or it failed) was not paid for, so it costs the same as a new one.
+    counted = user is not None and login_required() and not owner
+    rewrite = counted and previous is not None and accounts.paid_for(user["id"], from_job)
+    pays = counted and not rewrite
+    has_note = bool(note) or (previous is not None and NOTE_MARK in sheet)
+    cost = 1 + (note_extra_cost() if has_note else 0)
     if pays:
         left = accounts.credits(user["id"])["left"]
         if left <= 0:
-            raise HTTPException(402, no_credits_message())
+            raise HTTPException(402, no_credits_message(request))
         if left < cost:
             raise HTTPException(402, f"A report with a personal note uses {cost} reports and you have {left}. "
                                      "Remove the note, or get more reports first.")
@@ -138,16 +145,20 @@ async def create_draft(
             accounts.spend(user["id"], job_id, cost)
         except NoCredits as exc:
             shutil.rmtree(folder, ignore_errors=True)
-            raise HTTPException(402, no_credits_message()) from exc
+            raise HTTPException(402, no_credits_message(request)) from exc
+    elif rewrite:
+        accounts.note_rewrite(user["id"], job_id)
     (folder / "sheet.txt").write_text(sheet, encoding="utf-8")
     started = time.monotonic()
     log = {"name": details.get("Student Name", ""), "uid": details.get("UID", ""), "ip": ip, "subject": subject,
            "email": user["email"] if user else "", "language": language, "sheet": sheet, "error": "", "tasks": [],
            "cached": False}
     full: dict = {"tasks": [], "title": ""}  # the whole draft, kept only if something went wrong
+    control: dict = {"stop": None}
 
     def produce(stop: threading.Event):
         # Runs in the background: the report keeps being written if the page goes away.
+        control["stop"] = stop
         try:
             for event in build_draft(sheet, folder, language, subject, fresh, cache=cache, runner=runner):
                 if event["type"] in ("draft", "done"):
@@ -169,8 +180,17 @@ async def create_draft(
 
     def finished(events):
         written = any(e.get("type") == "done" for e in events)
-        if pays and not written:
-            accounts.refund(user["id"], job_id)  # nothing came out: the credit goes back
+        stopped = not written and control["stop"] is not None and control["stop"].is_set()
+        if stopped:
+            log["error"] = STOPPED
+        if user and not accounts.exists(user["id"]):
+            return  # the account was deleted while this was being written: keep nothing
+        if pays:
+            # Nothing came out: the credit goes back. Stopping after the text and the programs have
+            # arrived keeps it, or stopping at the last moment would make every report free.
+            if not written and not (stopped and any(e.get("type") == "draft" for e in events)):
+                accounts.refund(user["id"], job_id)
+            accounts.settled(job_id)
         if owner:
             return
         services.activity.record("draft", job_id, seconds=round(time.monotonic() - started), **log)
@@ -253,10 +273,10 @@ def run_one(job_id: str, body: RunRequest, request: Request):
 
 
 @router.post("/jobs/{job_id}/images")
-async def upload_image(job_id: str, request: Request, file: UploadFile = File(...)):
+def upload_image(job_id: str, request: Request, file: UploadFile = File(...)):
     folder = job_dir(job_id)
     guard(request, "uploads")
-    data = await file.read(MAX_IMAGE + 1)
+    data = file.file.read(MAX_IMAGE + 1)
     if len(data) > MAX_IMAGE:
         raise HTTPException(413, "Screenshots must be under 6 MB.")
     from PIL import Image, UnidentifiedImageError
@@ -292,12 +312,13 @@ def explain(job_id: str, body: ExplainRequest, request: Request):
     if not files:
         raise HTTPException(422, "There's no code to explain.")
     cache = ExplainCache()
-    key = ExplainCache.key(task.language, files)
+    about = f"Task: {task.title}\n{task.problem[:1500]}"
+    key = ExplainCache.key(task.language, files, about)
     found = cache.get(key)
     if found is not None:
         return found
     guard(request, "explain")
-    prompt = f"Language: {task.language}\nTask: {task.title}\n{task.problem[:1500]}\n\n" + "\n\n".join(
+    prompt = f"Language: {task.language}\n{about}\n\n" + "\n\n".join(
         f"File {f.name}:\n{f.code}" for f in files)
     try:
         result = get_provider().explain(prompt[:30_000])
@@ -313,6 +334,8 @@ def explain(job_id: str, body: ExplainRequest, request: Request):
 def render(job_id: str, body: RenderRequest, request: Request):
     folder = job_dir(job_id)
     guard(request, "renders")
+    if len(body.draft.tasks) > 50 or sum(len(t.images) + len(t.files) for t in body.draft.tasks) > 300:
+        raise HTTPException(413, "That report is too long to make into a file.")
     if body.template not in TEMPLATES:
         body.template = "cu-cse"
     result = render_report(folder, body)
@@ -352,21 +375,8 @@ def delete_job(job_id: str, request: Request):
         raise HTTPException(404, "Unknown report.")
     guard(request, "deletes")
     jobs.cancel(job_id)
-    path = job_path(job_id)
-    if path is not None:
-        from core.execution.runner import unlink_node_modules
-
-        unlink_node_modules(path)
-        shutil.rmtree(path, ignore_errors=True)
-    threading.Thread(target=_forget, args=(job_id,), daemon=True).start()
+    services.forget_jobs([job_id])
     return {"ok": True}
-
-
-def _forget(job_id: str) -> None:
-    try:
-        services.activity.delete_job(job_id)
-    except Exception as exc:  # noqa: BLE001
-        print(f"[delete] activity log: {type(exc).__name__}: {exc}")
 
 
 # ── what students tell us ──────────────────────────────────────────

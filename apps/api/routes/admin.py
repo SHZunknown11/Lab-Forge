@@ -9,9 +9,9 @@ from pydantic import BaseModel, Field
 
 from apps.api.deps import client_ip, require_admin
 from apps.api import services
-from apps.api.services import accounts, limiter, login_required, runner
+from apps.api.services import accounts, forget_jobs, limiter, login_required, runner
 from core import botlogs, mailer, notify, payments, telegram_bot
-from core.accounts import AccountError, ad_rewards_per_day, allowed_domains, gap_alert_at, packs
+from core.accounts import AccountError, ad_rewards_per_day, allowed_domains, gap_alert_at, packs, review_login
 from core.ai.provider import get_provider, usage_summary
 from core.documents.pdf_converter import PdfConverter
 from core.execution.runner import sandbox_report
@@ -45,6 +45,7 @@ def admin_status(request: Request):
         "payments": "razorpay" if payments.configured() else "not set up",
         "packs": packs(),
         "email_domains": allowed_domains(),
+        "review_login": review_login() is not None,
         "client_ip": client_ip(request),
         "ip_headers": {h: request.headers.get(h, "") for h in (
             "x-forwarded-for", "x-real-ip", "true-client-ip", "cf-connecting-ip")},
@@ -163,6 +164,20 @@ class BlockRequest(BaseModel):
 def admin_block(body: BlockRequest):
     try:
         accounts.set_blocked(body.email, body.blocked)
+    except AccountError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+    return {"ok": True}
+
+
+class DeleteRequest(BaseModel):
+    email: str = Field(max_length=254)
+
+
+@router.post("/delete-account")
+def admin_delete_account(body: DeleteRequest):
+    """For a student who asked by email instead of deleting the account themselves."""
+    try:
+        forget_jobs(accounts.delete_by_email(body.email))
     except AccountError as exc:
         raise HTTPException(exc.status, str(exc)) from exc
     return {"ok": True}

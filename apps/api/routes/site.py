@@ -114,6 +114,8 @@ PAGES = {
     "/about": ("How LabForge works", "How LabForge writes, runs and formats your lab report, and what it can't do."),
     "/privacy": ("Privacy policy | LabForge", "What LabForge collects, why, how long it keeps it, and how to delete it."),
     "/terms": ("Terms of use | LabForge", "The rules for using LabForge, including academic honesty."),
+    "/delete-account": ("Delete your LabForge account",
+                        "How to delete your LabForge account and the data linked to it, and what is kept."),
     AUTHOR_PATH: (f"{AUTHOR}, creator of LabForge",
                   f"{AUTHOR} is a student at {AUTHOR_AFFILIATION} and the developer of LabForge, a free AI lab "
                   "report generator that runs your code and shows its real output."),
@@ -170,6 +172,7 @@ learning outcomes, as a Word or PDF file in a university format.
 - [About {AUTHOR}]({base}{AUTHOR_PATH})
 - [Privacy]({base}/privacy)
 - [Terms]({base}/terms)
+- [Delete your account]({base}/delete-account)
 
 ## Good to know
 - Output in a report is always what the program printed; it can't be typed in by hand.

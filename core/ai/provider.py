@@ -209,8 +209,10 @@ class ExplainCache(KVCache):
         super().__init__("explain", AIExplain, root, db_url)
 
     @staticmethod
-    def key(language: str, files: list) -> str:
-        raw = "\x1f".join([EXPLAIN_VERSION, language or ""] + [f"{f.name}\x1e{f.code}" for f in files])
+    def key(language: str, files: list, about: str = "") -> str:
+        """`about` is the rest of what the model is shown. It comes from the page, so it has to be part
+        of the key: otherwise one student's text could shape the explanation everyone else gets."""
+        raw = "\x1f".join([EXPLAIN_VERSION, language or "", about] + [f"{f.name}\x1e{f.code}" for f in files])
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:40]
 
 

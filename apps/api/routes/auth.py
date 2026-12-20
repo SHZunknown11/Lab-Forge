@@ -1,15 +1,17 @@
 """Sign-in by a 6-digit code emailed to a college address. No passwords are ever stored."""
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from apps.api.config import SESSION_COOKIE
-from apps.api.deps import client_ip, current_user, guard, is_https, limit_message, me
-from apps.api.services import accounts, limiter
+from apps.api.deps import client_ip, current_user, guard, is_https, limit_message, me, signed_in
+from apps.api.services import accounts, delete_account, limiter
 from core import mailer
-from core.accounts import CODE_MINUTES, SESSION_DAYS, AccountError
+from core.accounts import CODE_MINUTES, SESSION_DAYS, AccountError, is_review
 from core.activity import hash_ip
 from core.limits import RateLimited, limits
 
@@ -34,7 +36,8 @@ def auth_code(body: CodeRequest, request: Request):
         email = accounts.check_email(body.email)
     except AccountError as exc:
         raise HTTPException(exc.status, str(exc)) from exc
-    if not mailer.ready():
+    review = is_review(email)  # the app store's reviewers: a fixed code, so nothing is sent
+    if not review and not mailer.ready():
         raise HTTPException(503, "Sign-in emails aren't set up on this server yet.")
     guard(request, "codes")
     try:
@@ -44,6 +47,8 @@ def auth_code(body: CodeRequest, request: Request):
         raise HTTPException(429, limit_message(exc.bucket, exc.wait)) from exc
     except AccountError as exc:
         raise HTTPException(exc.status, str(exc)) from exc
+    if review:
+        return {"ok": True, "minutes": CODE_MINUTES}
     try:
         mailer.send_code(email, code, CODE_MINUTES)
     except mailer.MailError as exc:
@@ -75,6 +80,21 @@ def auth_verify(body: VerifyRequest, request: Request):
 def auth_logout(request: Request):
     accounts.logout(request.cookies.get(SESSION_COOKIE, ""))
     response = JSONResponse({"ok": True})
+    response.delete_cookie(SESSION_COOKIE, path="/")
+    return response
+
+
+class DeleteAccount(BaseModel):
+    confirm: Literal["delete my account"]
+
+
+@router.post("/account/delete")
+def account_delete(body: DeleteAccount, request: Request):
+    """Delete the signed-in student's account and everything tied to it, at once."""
+    user = signed_in(request)
+    guard(request, "deletes")
+    delete_account(user["id"])
+    response = JSONResponse({"ok": True}, headers=NO_STORE)
     response.delete_cookie(SESSION_COOKIE, path="/")
     return response
 

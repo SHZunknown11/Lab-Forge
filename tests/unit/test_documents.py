@@ -105,3 +105,16 @@ def test_cu_header_is_a_picture_not_font_dependent_text(tmp_path):
     z = zipfile.ZipFile(out)
     headers = [z.read(n).decode() for n in z.namelist() if n.startswith("word/header") and n.endswith(".xml")]
     assert headers and all("<wp:anchor" in h and "Impact" not in h and "<w:t>" not in h for h in headers)
+
+
+def test_tab_separated_columns_line_up_as_in_a_terminal(tmp_path, monkeypatch):
+    from PIL import ImageDraw
+
+    drawn = []
+    real = ImageDraw.ImageDraw.text
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text",
+                        lambda self, xy, text, *a, **k: (drawn.append(text), real(self, xy, text, *a, **k))[1])
+    render_console("Size\tLinear\tBinary\n10\t10\t4\n1000\t1000\t10", tmp_path / "t.png")
+    header, small, large = drawn[-3:]
+    assert header.index("Linear") == small.index("10", 2) == large.index("1000", 4) == 8
+    assert header.index("Binary") == small.index("4") == large.index("10", 12) == 16

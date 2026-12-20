@@ -48,6 +48,12 @@ def is_https(request: Request) -> bool:
     return request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip() == "https"
 
 
+def in_app(request: Request) -> bool:
+    """The page is running inside the Android app, where Google Play doesn't allow other payments:
+    nothing there may offer report packs."""
+    return request.headers.get("x-labforge-app", "").strip().lower() == "android"
+
+
 # ── the owner (header token only: tokens in URLs end up in logs) ───
 
 def is_owner(request: Request) -> bool:
@@ -168,10 +174,10 @@ def me(user: dict | None) -> dict:
             "history_key": accounts.history_key(user["id"])}
 
 
-def no_credits_message() -> str:
+def no_credits_message(request: Request) -> str:
     when = "tomorrow" if free_period() == "day" else "next month"
     ways = (["watch an ad for another one"] if ad_rewards_per_day() else []) + (
-        ["buy a pack"] if pay_info()["enabled"] else [])
+        ["buy a pack"] if pay_info()["enabled"] and not in_app(request) else [])
     if ways:
         return (f"You've used your {free_reports()} free reports. You can {' or '.join(ways)} "
                 f"(at the top of this panel), or come back {when}.")

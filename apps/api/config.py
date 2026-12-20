@@ -15,6 +15,9 @@ DIST = ROOT / "apps" / "frontend" / "dist"
 
 MAX_UPLOAD = int(os.environ.get("LABFORGE_MAX_UPLOAD_MB", "8")) * 1024 * 1024
 MAX_IMAGE = 6 * 1024 * 1024
+# The most any request may send: file uploads (plus the form around them), and everything else.
+MAX_UPLOAD_BODY = max(MAX_UPLOAD, MAX_IMAGE) + 1024 * 1024
+MAX_BODY = 4 * 1024 * 1024
 JOB_TTL_HOURS = float(os.environ.get("LABFORGE_JOB_TTL_HOURS", "24"))
 # Number of reverse proxies in front of the app that append to X-Forwarded-For (0 = none).
 TRUST_PROXY = int(os.environ.get("LABFORGE_TRUST_PROXY", "0") or 0)

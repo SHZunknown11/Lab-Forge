@@ -74,6 +74,14 @@ block an account; **Failed sessions** shows every session where a program
 failed or couldn't be run, with the sheet, the code and the error, kept for
 `LABFORGE_FLAG_DAYS` days.
 
+**Deleting an account.** A student deletes their own from the account box or `/delete-account`;
+you can do it from **Accounts** in `/admin` when someone writes to you. Both remove the account,
+its reports, log rows and saved sessions at once. A keyed one-way code of the address stays for 35
+days, so deleting and signing up again gives no extra free reports, and payment records stay
+without the student. Old sign-in codes, ad tickets and expired copies are cleared every hour.
+
+**The Android app and Google Play** have their own page: [play-store.md](play-store.md).
+
 ## Extra reports for watching an ad
 
 A signed-in student who has run out of free reports can watch an ad for another one
