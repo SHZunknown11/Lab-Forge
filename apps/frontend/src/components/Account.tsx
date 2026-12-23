@@ -1,15 +1,19 @@
-import { useState } from "react"
+import { useId, useState } from "react"
 import { adClaim, adTicket, requestCode, signOut, verifyCode } from "../api"
 import { rewardedConfigured, showRewardedAd } from "../rewarded"
 import { creditsLine, inviteCode } from "../account"
 import type { Me, Meta } from "../types"
+import { DeleteAccount } from "./DeleteAccount"
 
 /** Sign in with a code sent to the student's college email. No password. */
-export function Account({ auth, me, onChange }: {
+export function Account({ auth, me, onChange, onDeleted, title = "Sign in to write a report" }: {
   auth: Meta["auth"]
   me: Me | null
   onChange: (me: Me) => void
+  onDeleted?: () => void
+  title?: string
 }) {
+  const titleId = useId() // the sign-in form is also on the delete-account page
   const [email, setEmail] = useState("")
   const [code, setCode] = useState("")
   const [sentTo, setSentTo] = useState("")
@@ -74,25 +78,33 @@ export function Account({ auth, me, onChange }: {
             </p>
           </div>
         )}
-        <button type="button" className="link link--muted" disabled={busy}
-          onClick={() => run(async () => {
-            await signOut()
-            onChange({ user: null })
-          })}>
-          Sign out
-        </button>
+        <div className="row row--between">
+          <button type="button" className="link link--muted" disabled={busy}
+            onClick={() => run(async () => {
+              await signOut()
+              onChange({ user: null })
+            })}>
+            Sign out
+          </button>
+          <DeleteAccount me={me} onDeleted={onDeleted ?? (() => onChange({ user: null }))} />
+        </div>
         {error && <p className="alert" role="alert">{error}</p>}
       </section>
     )
   }
 
   return (
-    <section className="account" aria-labelledby="account-title">
-      <h2 id="account-title">Sign in to write a report</h2>
+    <section className="account" aria-labelledby={titleId}>
+      <h2 id={titleId}>{title}</h2>
       {sentTo ? (
         <form onSubmit={(e) => {
           e.preventDefault()
-          void run(async () => onChange(await verifyCode(sentTo, code, inviteCode())))
+          void run(async () => {
+            const signedIn = await verifyCode(sentTo, code, inviteCode())
+            setSentTo("") // signing out later starts over, not at a used code
+            setCode("")
+            onChange(signedIn)
+          })
         }}>
           <p className="hint">
             We sent a 6-digit code to <b>{sentTo}</b>. It can take a minute; check your spam folder too.

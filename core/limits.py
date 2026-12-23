@@ -11,7 +11,7 @@ import os
 import random
 import threading
 import time
-from collections import defaultdict, deque
+from collections import deque
 
 
 class RateLimited(Exception):
@@ -22,26 +22,34 @@ class RateLimited(Exception):
 
 class MemoryLimiter:
     def __init__(self):
-        self._hits: dict[tuple[str, str], deque] = defaultdict(deque)
+        self._hits: dict[tuple[str, str], deque] = {}
         self._lock = threading.Lock()
 
     def hit(self, subject: str, bucket: str, limit: int, window: int, consume: bool = True) -> int:
         now = time.time()
         with self._lock:
-            q = self._hits[(subject, bucket)]
+            q = self._hits.get((subject, bucket)) or deque()
             while q and q[0] < now - window:
                 q.popleft()
             if len(q) >= limit:
-                raise RateLimited(bucket, int(q[0] + window - now) + 1)
+                raise RateLimited(bucket, int(q[0] + window - now) + 1 if q else window)
             if consume:
                 q.append(now)
+                self._hits[(subject, bucket)] = q
             return limit - len(q)
 
     def remaining(self, subject: str, bucket: str, limit: int, window: int) -> int:
         now = time.time()
         with self._lock:
-            q = self._hits[(subject, bucket)]
+            q = self._hits.get((subject, bucket), ())
             return max(0, limit - sum(1 for t in q if t >= now - window))
+
+    def purge(self, older_than: int = 86400) -> None:
+        """Forget visitors not seen for a day, the longest window there is."""
+        cutoff = time.time() - older_than
+        with self._lock:
+            for key in [k for k, q in self._hits.items() if not q or q[-1] < cutoff]:
+                del self._hits[key]
 
     def clear(self) -> None:
         with self._lock:
@@ -89,6 +97,13 @@ class PostgresLimiter:
             return max(0, limit - int(row[0]))
         except Exception:  # noqa: BLE001
             return self.fallback.remaining(subject, bucket, limit, window)
+
+    def purge(self, older_than: int = 86400) -> None:
+        from core.db import connect
+
+        self.fallback.purge(older_than)
+        with connect(self.url) as conn:
+            conn.execute("DELETE FROM labforge_hits WHERE ts < now() - make_interval(secs => %s)", (older_than,))
 
     def clear(self) -> None:
         self.fallback.clear()

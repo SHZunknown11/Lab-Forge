@@ -26,6 +26,7 @@ scratch
 Test_report
 examples
 docs
+store
 *.docx
 *.pdf
 *.m

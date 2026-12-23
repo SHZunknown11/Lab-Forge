@@ -141,15 +141,40 @@ class ActivityLog:
     # ── deleting ───────────────────────────────────────────────────
     def delete_job(self, job: str) -> None:
         """A student asked for their report to be deleted: its log rows go too."""
+        self.delete_jobs([job])
+
+    def delete_jobs(self, jobs: list[str]) -> None:
+        if not jobs:
+            return
         self.flush()
+        gone = set(jobs)
         with self._lock:
             if self.db_url:
                 with self._connect() as conn:
-                    conn.execute(f"DELETE FROM {TABLE} WHERE job = %s", (job,))
-            if self.path.exists():
-                keep = [line for line in self.path.read_text(encoding="utf-8").splitlines()
-                        if f'"job": "{job}"' not in line]
-                self.path.write_text("\n".join(keep) + ("\n" if keep else ""), encoding="utf-8")
+                    conn.execute(f"DELETE FROM {TABLE} WHERE job = ANY(%s)", (list(gone),))
+            self._keep_lines(lambda row: row.get("job") not in gone)
+
+    def purge(self) -> None:
+        """Drop rows older than keep_days."""
+        self.flush()
+        cutoff = datetime.now(timezone.utc) - timedelta(days=self.keep_days)
+        with self._lock:
+            if self.db_url:
+                with self._connect() as conn:
+                    conn.execute(f"DELETE FROM {TABLE} WHERE ts < %s", (cutoff,))
+            self._keep_lines(lambda row: datetime.fromisoformat(row["ts"]) >= cutoff)
+
+    def _keep_lines(self, wanted) -> None:
+        if not self.path.exists():
+            return
+        keep = []
+        for line in self.path.read_text(encoding="utf-8").splitlines():
+            try:
+                if wanted(json.loads(line)):
+                    keep.append(line)
+            except (ValueError, KeyError, TypeError, AttributeError):
+                continue  # unreadable, so it can't be matched to anyone: not worth keeping
+        self.path.write_text("\n".join(keep) + ("\n" if keep else ""), encoding="utf-8")
 
     # ── reading ────────────────────────────────────────────────────
     def rows(self, days: int = 7) -> list[dict]:

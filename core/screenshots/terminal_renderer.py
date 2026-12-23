@@ -15,6 +15,7 @@ LINE = 21
 PAD = 18
 BAR_H = 30
 WRAP = 104
+TAB = 8  # as terminals do: with fewer, columns separated by tabs stop lining up
 MAX_LINES = 140  # a hard stop; fit_output() keeps reports to one page long before this
 PAGE_LINES = 40  # console rows that fit on one report page
 KEEP_TAIL = 8  # rows kept from the end of a long output (where the result usually is)
@@ -33,7 +34,7 @@ def _font(size: int):
 
 
 def _rows(line: str) -> int:
-    return max(1, -(-len(line.expandtabs(4)) // WRAP))
+    return max(1, -(-len(line.expandtabs(TAB)) // WRAP))
 
 
 def fit_output(text: str, page_lines: int = PAGE_LINES) -> str:
@@ -62,7 +63,7 @@ def fit_output(text: str, page_lines: int = PAGE_LINES) -> str:
 def render_console(text: str, path: str | Path, command: str = "", scale: int = 2) -> tuple[int, int]:
     """Draw `text` in a terminal window and save it to `path`. Returns pixel size."""
     lines: list[str] = []
-    for raw in (text or "").expandtabs(4).split("\n"):
+    for raw in (text or "").expandtabs(TAB).split("\n"):
         lines.extend(textwrap.wrap(raw, WRAP, replace_whitespace=False, drop_whitespace=False) or [""])
     while lines and not lines[-1].strip():
         lines.pop()

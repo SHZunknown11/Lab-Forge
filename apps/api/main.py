@@ -42,6 +42,7 @@ async def lifespan(_app):
     removed = purge_old_jobs(JOB_TTL_HOURS)
     if removed:
         print(f"[jobs] removed {removed} expired job folders")
+    threading.Thread(target=services.purge_expired, daemon=True, name="purge").start()
     stop_polling = threading.Event()
     if telegram_bot.enabled():  # the "/" menu in your chat, kept up to date with every start
         threading.Thread(target=lambda: telegram_bot.publish_commands(), daemon=True, name="telegram-menu").start()

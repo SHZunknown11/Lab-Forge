@@ -41,6 +41,11 @@ services:
         value: "3"
       - key: LABFORGE_SECRET
         generateValue: true
+      # Sign-in for Google Play's reviewers (docs/play-store.md). Leave empty otherwise.
+      - key: LABFORGE_REVIEW_EMAIL
+        sync: false
+      - key: LABFORGE_REVIEW_CODE
+        sync: false
       - key: RESEND_API_KEY
         sync: false
       - key: BREVO_API_KEY
@@ -75,6 +80,13 @@ services:
       - key: EXEC_WORKER_URL
         sync: false
       - key: EXEC_WORKER_TOKEN
+        sync: false
+      # The Android app (docs/play-store.md): hides its address bar and lets links open in it.
+      - key: ANDROID_APP_PACKAGE
+        value: in.labforge.app
+      - key: ANDROID_APP_SHA256
+        sync: false
+      - key: LABFORGE_ANDROID_URL
         sync: false
       - key: ADSENSE_CLIENT
         sync: false

@@ -1,0 +1,30 @@
+LabForge turns the experiment sheet from your LMS into a lab report you can check, learn from and download.
+
+Add the sheet, and LabForge lays out the aim, objectives, code, output and learning outcomes. Every program it can run is compiled and run, and the report shows what the program printed.
+
+WHAT IT DOES
+• Reads PDF, Word, PowerPoint and text files, a .zip of your project, or text you paste
+• Runs Java, Python, C, C++, Node.js, React, SQL and HTML/CSS/JS programs
+• Puts the console output, Matplotlib plots and web page screenshots in the report
+• Fills in your name, UID, subject and date, which you type once
+• Gives you a Word file and a PDF, with a preview of every page
+
+MADE FOR UNDERSTANDING IT TOO
+• "Explain this code" goes through a program step by step
+• Likely viva questions to practise with
+• Change the code or the input and run it again: the new output replaces the old one
+• Output can't be typed in by hand, so a report never shows a result the program didn't give
+
+GOOD TO KNOW
+• You need a college email address to sign in. At the moment that means a Chandigarh University address (@cuchd.in). We email you a 6-digit code; there is no password.
+• You get a few reports every day. The number is shown in the app.
+• You need an internet connection: programs run on our server.
+• Programs that need a window, hardware or licensed software are marked, so you can run them yourself and add a screenshot.
+• AI writes the text and the code, and it can be wrong. Read it, run it and make sure you can explain it. Follow your college's rules on what you may submit.
+
+YOUR DATA
+• Finished reports are saved on your phone, locked to your account. Our server deletes its copy within hours.
+• Delete a report, or your whole account, from inside the app at any time.
+• Something wrong or offensive in a report? Use "Report a problem with this content" in the app.
+
+LabForge is an independent student project by Mohammad Taha. It isn't affiliated with, sponsored or endorsed by any university.

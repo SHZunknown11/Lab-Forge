@@ -1,0 +1,10 @@
+Experiment 4
+Title: Searching algorithms: linear search and binary search
+
+Aim: To implement linear search and binary search in Python and compare the number of comparisons each one makes.
+
+Problem 1 (Easy): Write a Python program that searches a list for a value with linear search. Print the list, the position of the value and the number of comparisons. Use the list 12, 7, 45, 23, 9, 31, 18 and search for 31.
+
+Problem 2 (Medium): Write a Python program that searches a sorted list with binary search. Print low, mid and high at every step, and the position of the value. Use the list 4, 9, 13, 18, 22, 27, 35, 41, 56 and search for 35.
+
+Problem 3 (Hard): Compare both searches for lists of 10, 100, 1000, 5000 and 10000 items when the value is the last one. Print a table of the number of comparisons and draw a Matplotlib line chart of it with a logarithmic vertical axis.

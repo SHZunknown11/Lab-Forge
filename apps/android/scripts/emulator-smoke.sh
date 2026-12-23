@@ -14,7 +14,7 @@ adb shell am set-debug-app --persistent com.android.chrome
 adb shell am force-stop com.android.chrome
 adb install -r "$apk"
 adb logcat -c
-adb shell am start -W -n in.labforge.app/com.google.androidbrowserhelper.trusted.LauncherActivity
+adb shell am start -W -n in.labforge.app/.LauncherActivity
 
 # The site may be waking up (Render's free plan sleeps), so allow a few minutes.
 for i in $(seq 1 30); do

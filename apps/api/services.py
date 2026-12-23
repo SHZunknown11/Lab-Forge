@@ -3,6 +3,7 @@ background chores that hang off them."""
 from __future__ import annotations
 
 import os
+import shutil
 import threading
 import time
 
@@ -11,10 +12,10 @@ from core import mailer, notify, payments, telegram_bot
 from core.accounts import Accounts, packs
 from core.activity import ActivityLog
 from core.ai.provider import get_provider
-from core.execution.runner import CodeRunner
+from core.execution.runner import CodeRunner, unlink_node_modules
 from core.limits import make_limiter
 from core.pipeline.jobs import DraftJobs
-from core.pipeline.orchestrator import purge_old_jobs
+from core.pipeline.orchestrator import job_path, purge_old_jobs
 from core import botlogs
 
 runner = CodeRunner()
@@ -61,6 +62,38 @@ bot = telegram_bot.Bot(telegram_bot.Context(
     summary_text=lambda days: summary_text(accounts.summary(days)), serverlog=botlogs.tail))
 
 
+def purge_expired() -> None:
+    """Delete what is past its time: the privacy page says how long each thing is kept."""
+    for name, chore in (("accounts", accounts.purge), ("activity", activity.purge), ("limits", limiter.purge)):
+        try:
+            chore()
+        except Exception as exc:  # noqa: BLE001
+            print(f"[purge] {name}: {type(exc).__name__}: {exc}")
+
+
+def forget_jobs(job_ids: list[str]) -> None:
+    """Delete reports from the server: their files now, their rows in the activity log just after."""
+    for job_id in job_ids:
+        jobs.cancel(job_id)
+        path = job_path(job_id)
+        if path is not None:
+            unlink_node_modules(path)
+            shutil.rmtree(path, ignore_errors=True)
+
+    def forget() -> None:
+        try:
+            activity.delete_jobs(job_ids)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[delete] activity log: {type(exc).__name__}: {exc}")
+
+    threading.Thread(target=forget, daemon=True).start()
+
+
+def delete_account(user_id: str) -> None:
+    """The student, and every report, log row and saved copy that is theirs."""
+    forget_jobs(accounts.delete_account(user_id))
+
+
 def weekly_digest() -> None:
     try:
         if notify.backend() and accounts.digest_due():
@@ -73,8 +106,9 @@ _last_purge = [time.time()]
 
 
 def maybe_purge() -> None:
-    """At most once an hour: drop expired job folders and send the weekly digest if it's due."""
+    """At most once an hour: drop expired job folders and data, and send the weekly digest if it's due."""
     if time.time() - _last_purge[0] > 3600:
         _last_purge[0] = time.time()
         threading.Thread(target=purge_old_jobs, args=(JOB_TTL_HOURS,), daemon=True).start()
+        threading.Thread(target=purge_expired, daemon=True).start()
         threading.Thread(target=weekly_digest, daemon=True).start()

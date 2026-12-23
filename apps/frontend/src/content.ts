@@ -17,6 +17,8 @@ export const TAGLINE = "Lab reports from your experiment sheet, with working cod
 export interface QA {
   q: string
   a: string
+  /** The answer inside the Android app, where report packs aren't sold (Google Play's rules). */
+  inApp?: string
 }
 
 /** `{daily}` is replaced with the daily limit. Plain text: it also feeds the FAQ structured data. */
@@ -40,6 +42,7 @@ export const FAQ: QA[] = [
   {
     q: "Is LabForge free?",
     a: "Yes. It's free and supported by ads. Sign in with your college email and you get a few free reports every day. A report that fails to be written doesn't count. When you run out, you can watch an ad for another report, buy a pack, invite a classmate, or wait until the next day.",
+    inApp: "Yes. It's free and supported by ads. Sign in with your college email and you get a few free reports every day. A report that fails to be written doesn't count. When you run out, you can watch an ad for another report, invite a classmate, or wait until the next day.",
   },
   {
     q: "Does my report match my classmates'?",
@@ -59,7 +62,7 @@ export const FAQ: QA[] = [
   },
   {
     q: "How do I delete my data?",
-    a: "Use \"Delete this report from the server\" in the download step. To clear what's saved in your browser, clear this site's data in your browser settings. To delete your account, or for anything else, use the contact address on the privacy page.",
+    a: "To delete one report, use \"Delete this report from the server\" in the download step. To delete your account and everything linked to it, choose \"Delete my account\" under your email address, or open the Delete your account page. It happens at once. To clear only what's saved in your browser, clear this site's data in your browser settings.",
   },
   {
     q: "Is LabForge made by my university?",
@@ -67,4 +70,5 @@ export const FAQ: QA[] = [
   },
 ]
 
-export const faqFor = (daily: number) => FAQ.map((x) => ({ q: x.q, a: x.a.replace("{daily}", String(daily)) }))
+export const faqFor = (daily: number, inApp = false) =>
+  FAQ.map((x) => ({ q: x.q, a: ((inApp && x.inApp) || x.a).replace("{daily}", String(daily)) }))

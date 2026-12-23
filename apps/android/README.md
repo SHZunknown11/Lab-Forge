@@ -2,7 +2,8 @@
 
 A Trusted Web Activity: a small Android app that opens the live LabForge site full screen in the
 phone's Chrome. Sign-in, uploads and downloads work as on the web, and the app never needs an
-update when the site changes. Without Chrome on the phone it falls back to a WebView.
+update when the site changes. A phone whose browser can't show it full screen gets that browser's
+own tab; only a phone with no such browser falls back to a WebView (which can't pick or save files).
 
 GitHub builds it (`.github/workflows/android.yml`); nothing needs installing on your computer.
 
@@ -41,7 +42,9 @@ must be uninstalled before the next is installed.
 
 ## Google Play rules
 
-The app opens `/?app=android`. The page notes that (for the app's own tab only, never the
+The store page, the form answers and the steps are in [docs/play-store.md](../../docs/play-store.md).
+
+The app adds `?app=android` to every address it opens (`LauncherActivity.java`). The page notes that (for the app's own tab only, never the
 student's ordinary Chrome tabs) and hides the Razorpay report packs: Play doesn't allow outside
 payments for digital goods in an app. Invites and rewarded ads still work, and so do the site's
 web ads (a TWA is Chrome, so AdSense runs as on the website).

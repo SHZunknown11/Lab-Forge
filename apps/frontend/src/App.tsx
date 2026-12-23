@@ -3,7 +3,7 @@ import {
   ApiError, cancelJob, createDraft, deleteJob, fetchFile, fileUrl, getMe, getMeta, getSubjects, renderReport,
   resumeDraft, runTask, uploadImage,
 } from "./api"
-import { creditsLine, rememberInvite } from "./account"
+import { creditsLine, rememberInvite, inAndroidApp } from "./account"
 import { Account } from "./components/Account"
 import { AccountExtras } from "./components/AccountExtras"
 import { AdSlot } from "./components/AdSlot"
@@ -103,7 +103,7 @@ export default function App() {
   const [metaError, setMetaError] = useState("")
   const [waking, setWaking] = useState(false)
   const [fields, setFields] = useStored<Field[]>("lf.fields.v1", [])
-  const [template, setTemplate] = useStored("lf.template", "cu-cse")
+  const [template, setTemplate] = useStored("lf.template", inAndroidApp() ? "plain" : "cu-cse")
   const [signCode, setSignCode] = useStored("lf.sign", false)
   const [language, setLanguage] = useStored("lf.language", "auto")
   const [recent, setRecent] = useStored<RecentSubject[]>("lf.subjects", [])
@@ -199,6 +199,12 @@ export default function App() {
       .catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [job, writing, setJob])
+
+  // On a phone the form comes back at its top, so bring the message into sight.
+  const errorBox = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (error && view === "edit") errorBox.current?.scrollIntoView({ block: "nearest" })
+  }, [error, view])
 
   const tpl = meta?.templates.find((t) => t.id === template)
   const ordered = useMemo(() => documentOrder(fields), [fields])
@@ -337,6 +343,18 @@ export default function App() {
     refreshMe() // one report fewer left
   }
 
+  /** The account is gone from the server: forget what this device kept for it as well. */
+  function accountDeleted() {
+    abort.current?.abort()
+    setJob(null)
+    setRender(null)
+    setRecent([])
+    if (meta) {
+      setFields(defaultFields(meta.default_fields).map((f) => (f.label.toLowerCase() === "date" ? { ...f, value: today() } : f)))
+    }
+    setMe({ user: null })
+  }
+
   /** Not signed in (any more), or out of reports: show the account as it now is. */
   function accountProblem(e: unknown) {
     if (e instanceof ApiError && (e.status === 401 || e.status === 402)) refreshMe()
@@ -376,6 +394,7 @@ export default function App() {
     setProgress({ stages: [{ stage: "read", text: "Reading your sheet" }], tasks: {} })
     if (!fresh) setJob(null)
     setView("preview")
+    window.scrollTo(0, 0) // on a phone the button is far down the form; the report starts at the top
     const flow: Flow = { jobId: "", draft: null, finished: false, failed: false, cached: false, seq: -1 }
     try {
       try {
@@ -397,7 +416,7 @@ export default function App() {
       setWriting(false)
       setProgress((p) => ({ ...p, tasks: {} }))
       writingJob.current = ""
-      if (flow.failed) setTimeout(refreshMe, 1500) // a report that failed gives its credit back
+      if (!flow.finished) setTimeout(refreshMe, 1500) // a report that failed or was stopped early gives its credit back
     }
   }
 
@@ -556,11 +575,7 @@ export default function App() {
       <aside className="rail">
         <header className="brand">
           <a href="/" className="brand__mark" aria-label="LabForge home">
-            <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
-              <rect x="5" y="2" width="22" height="28" rx="2" fill="#fff" stroke="currentColor" strokeWidth="2" />
-              <path d="M10 2v28" stroke="var(--margin)" strokeWidth="1.6" />
-              <path d="M13 10h10M13 15h10M13 20h6" stroke="var(--ink)" strokeWidth="2" strokeLinecap="round" />
-            </svg>
+            <img src="/favicon.svg" width="30" height="30" alt="" />
             LabForge
           </a>
           <p className="brand__line">Your experiment sheet in, a finished lab report out.</p>
@@ -587,7 +602,7 @@ export default function App() {
           </p>
         )}
 
-        {meta && (meta.auth.required || me?.user) && <Account auth={meta.auth} me={me} onChange={setMe} />}
+        {meta && (meta.auth.required || me?.user) && <Account auth={meta.auth} me={me} onChange={setMe} onDeleted={accountDeleted} />}
         {meta && me?.user && <AccountExtras me={me} pay={meta.pay} onChange={setMe} />}
 
         <section className="step" aria-labelledby="s1">
@@ -715,7 +730,7 @@ export default function App() {
           </button>
           {writing && (
             <button type="button" className="link link--muted" onClick={stop}>
-              Stop
+              {job?.pending ? "Stop and keep what's written so far" : "Stop"}
             </button>
           )}
           {writing && (
@@ -726,7 +741,7 @@ export default function App() {
           )}
           {writing && <AdSlot placement="wait" />}
           {error && (
-            <p className="alert" role="alert">
+            <p className="alert" role="alert" ref={errorBox}>
               {error}
             </p>
           )}
@@ -889,7 +904,7 @@ export default function App() {
 
       <main className="bench">
         {route ? (
-          <InfoPage route={route} meta={meta} />
+          <InfoPage route={route} meta={meta} me={me} onMe={setMe} onDeleted={accountDeleted} />
         ) : (
           <>
           <Paper

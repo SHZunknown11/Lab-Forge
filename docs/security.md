@@ -56,6 +56,13 @@ every program as untrusted.
 - **Security headers**: a strict, nonce-based Content-Security-Policy on pages
   (compatible with AdSense), `X-Frame-Options: DENY`, `Permissions-Policy`,
   HSTS behind HTTPS.
+- **Uploads can't exhaust the server.** Request bodies are capped before they are read; Office
+  files and zips are checked for their unpacked size and entry count before opening; text is
+  cleaned with patterns that take linear time; reading happens off the event loop.
+- **Account deletion is complete**: account, sign-ins, reports, log rows and saved sessions go at
+  once, also for a report still being written.
+- **The Play reviewer's fixed code** (`LABFORGE_REVIEW_EMAIL`, `LABFORGE_REVIEW_CODE`) works for that
+  one address only, with the same wrong-code limits as any other, and is off when either is empty.
 - **Minimal logging**: no names or UIDs by default, IPs hashed, only the start
   of each sheet, 14 days; students can delete a report and its log rows.
 

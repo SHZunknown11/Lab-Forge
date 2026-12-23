@@ -19,6 +19,13 @@ _ZIP_SKIP_FILES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml"}
 
 # Hard ceiling on what we send. ~4 chars per token, so this is roughly 4.5k tokens.
 MAX_PROMPT_CHARS = 18_000
+# How much of an upload is looked at at all. The patterns below are written to take time in
+# proportion to the text (bounded repeats), because anyone signed in can send any text.
+MAX_RAW_CHARS = 200_000
+# Office files and archives are zips: a small upload can unpack to gigabytes. Real sheets are far below these.
+MAX_UNPACKED = 60 * 1024 * 1024
+MAX_XML_PART = 15 * 1024 * 1024
+MAX_ZIP_ENTRIES = 20_000
 
 # Sections that never change the report. Removed from their heading up to the
 # next heading that does matter.
@@ -34,7 +41,7 @@ _KEEP_HEADINGS = (
     r"experiment", r"aim", r"objectives?", r"outcomes?", r"output", r"procedure", r"algorithm",
     r"steps", r"theory", r"conclusion",
 )
-_HEADING_LINE = r"^\W{0,6}(%s)\b[^\n]{0,40}$"
+_HEADING_LINE = r"^[^\w\n]{0,6}(%s)\b[^\n]{0,40}$"
 _DROP_RE = re.compile(_HEADING_LINE % "|".join(_DROP_HEADINGS), re.IGNORECASE | re.MULTILINE)
 _KEEP_RE = re.compile(_HEADING_LINE % "|".join(_KEEP_HEADINGS), re.IGNORECASE | re.MULTILINE)
 
@@ -65,16 +72,39 @@ def extract_text(data: bytes, filename: str) -> str:
     return text
 
 
+def _open_zip(data: bytes, broken: str):
+    """The archive, after checking what it would unpack to (zipfile never reads past these sizes)."""
+    import zipfile
+
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(data))
+        infos = zf.infolist()
+    except (zipfile.BadZipFile, ValueError, NotImplementedError, OSError) as exc:
+        raise UnsupportedFile(broken) from exc
+    if len(infos) > MAX_ZIP_ENTRIES:
+        raise UnsupportedFile("That file has too many files inside it. Upload only the experiment sheet or your source files.")
+    return zf
+
+
+def _check_office(data: bytes, broken: str):
+    zf = _open_zip(data, broken)
+    infos = zf.infolist()
+    if (sum(i.file_size for i in infos) > MAX_UNPACKED
+            or any(i.file_size > MAX_XML_PART for i in infos if i.filename.lower().endswith((".xml", ".rels")))):
+        raise UnsupportedFile("That file is too large once it's opened. Upload only the experiment sheet.")
+    return zf
+
+
 def condense(text: str) -> str:
     """Normalise and strip a sheet down to what the report needs."""
-    text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\u00a0", " ")
+    text = text[:MAX_RAW_CHARS].replace("\r\n", "\n").replace("\r", "\n").replace("\u00a0", " ")
     text = text.replace("\u00ad", "").replace("\ufeff", "")
     # Images, data URIs and bare links carry no usable text.
-    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)
-    text = re.sub(r"\[(?:\*{0,2})image[^\]]*\]\[[^\]]*\]", "", text, flags=re.IGNORECASE)
-    text = re.sub(r"^\[image\d*\]:.*$", "", text, flags=re.IGNORECASE | re.MULTILINE)
-    text = re.sub(r"data:[a-z/+.-]+;base64,[A-Za-z0-9+/=]+", "", text)
-    text = re.sub(r"\[([^\]]+)\]\((?:https?://|www\.)[^)]*\)", r"\1", text)
+    text = re.sub(r"data:[a-z/+.-]{1,80};base64,[A-Za-z0-9+/=]+", "", text)
+    text = re.sub(r"!\[[^\[\]]{0,300}\]\([^)]{0,500}\)", "", text)
+    text = re.sub(r"\[(?:\*{0,2})image[^\[\]]{0,200}\]\[[^\[\]]{0,200}\]", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"^\[image\d{0,9}\]:.*$", "", text, flags=re.IGNORECASE | re.MULTILINE)
+    text = re.sub(r"\[([^\[\]]{1,500})\]\((?:https?://|www\.)[^)]{0,500}\)", r"\1", text)
     text = re.sub(r"https?://\S+", "", text)
     # Markdown escapes and emphasis noise.
     text = re.sub(r"\\([_<>*#\[\]().!-])", r"\1", text)
@@ -130,6 +160,7 @@ def _decode(data: bytes) -> str:
 def _docx_text(data: bytes) -> str:
     from docx import Document
 
+    _check_office(data, "This Word file couldn't be opened. Save it again as .docx and retry.")
     try:
         doc = Document(io.BytesIO(data))
     except Exception as exc:  # noqa: BLE001 - surface as a user-facing message
@@ -174,20 +205,19 @@ def _pdf_text(data: bytes) -> str:
 
 def _pptx_text(data: bytes) -> str:
     """Slide text in slide order, read straight from the PPTX XML (no extra dependency)."""
-    import zipfile
-
-    try:
-        zf = zipfile.ZipFile(io.BytesIO(data))
-    except zipfile.BadZipFile as exc:
-        raise UnsupportedFile("This PowerPoint file couldn't be opened. Save it again as .pptx.") from exc
+    broken = "This PowerPoint file couldn't be opened. Save it again as .pptx."
+    zf = _check_office(data, broken)
     slides = sorted(
         (n for n in zf.namelist() if re.match(r"ppt/slides/slide\d+\.xml$", n)),
         key=lambda n: int(re.search(r"(\d+)", n.rsplit("/", 1)[-1]).group(1)),
     )
     parts = []
     for name in slides:
-        xml = zf.read(name).decode("utf-8", errors="replace")
-        paragraphs = re.findall(r"<a:p>(.*?)</a:p>", xml, re.DOTALL)
+        xml = _read_entry(zf, name)
+        if xml is None:
+            raise UnsupportedFile(broken)
+        chunks = xml.decode("utf-8", errors="replace").split("</a:p>")[:-1]
+        paragraphs = [c.split("<a:p>", 1)[1] for c in chunks if "<a:p>" in c]
         lines = ["".join(re.findall(r"<a:t>([^<]*)</a:t>", p)) for p in paragraphs]
         parts.append("\n".join(html.unescape(line) for line in lines if line.strip()))
     text = "\n\n".join(p for p in parts if p)
@@ -196,14 +226,20 @@ def _pptx_text(data: bytes) -> str:
     return text
 
 
-def _zip_text(data: bytes) -> str:
-    """A project archive becomes "file: path" headers followed by each source file."""
+def _read_entry(zf, entry) -> bytes | None:
+    """One file from an archive, or None when it is damaged, encrypted or packed in a way we can't read."""
     import zipfile
+    import zlib
 
     try:
-        zf = zipfile.ZipFile(io.BytesIO(data))
-    except zipfile.BadZipFile as exc:
-        raise UnsupportedFile("This .zip file couldn't be opened.") from exc
+        return zf.read(entry)
+    except (zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError, EOFError, OSError, ValueError):
+        return None
+
+
+def _zip_text(data: bytes) -> str:
+    """A project archive becomes "file: path" headers followed by each source file."""
+    zf = _open_zip(data, "This .zip file couldn't be opened.")
     parts: list[str] = []
     budget = MAX_PROMPT_CHARS
     sheets: list[str] = []
@@ -215,14 +251,19 @@ def _zip_text(data: bytes) -> str:
         if info.file_size > 200_000:
             continue
         if suffix in {".pdf", ".docx", ".pptx", ".txt", ".md"} and len(sheets) < 2:
+            packed = _read_entry(zf, info)
             try:
-                sheets.append(extract_text(zf.read(info), name))
+                if packed is not None:
+                    sheets.append(extract_text(packed, name))
             except UnsupportedFile:
                 pass
             continue
         if suffix not in CODE_SUFFIXES:
             continue
-        body = _decode(zf.read(info))
+        packed = _read_entry(zf, info)
+        if packed is None:
+            continue
+        body = _decode(packed)
         if len(body) > budget:
             break
         budget -= len(body)
@@ -235,8 +276,23 @@ def _zip_text(data: bytes) -> str:
         "Project files (write the report for this code, reuse it as is):\n" + code)
 
 
+_HTML_BLOCK = re.compile(r"<(script|style|nav|footer|header)\b[^<>]{0,2000}>", re.IGNORECASE)
+
+
 def _html_text(text: str) -> str:
-    text = re.sub(r"(?is)<(script|style|nav|footer|header)[^>]*>.*?</\1>", "", text)
-    text = re.sub(r"(?i)<br\s*/?>|</(p|div|li|h\d|tr|pre)>", "\n", text)
-    text = re.sub(r"<[^>]+>", "", text)
+    out: list[str] = []
+    pos = start = 0
+    unclosed: set[str] = set()  # a tag with no end tag from here on has none later either
+    while m := _HTML_BLOCK.search(text, start):
+        tag = m.group(1).lower()
+        end = None if tag in unclosed else re.compile(f"</{tag}>", re.IGNORECASE).search(text, m.end())
+        if end is None:
+            unclosed.add(tag)
+            start = m.end()
+            continue
+        out.append(text[pos:m.start()])
+        pos = start = end.end()
+    text = "".join(out) + text[pos:]
+    text = re.sub(r"(?i)<br\s{0,20}/?>|</(p|div|li|h\d|tr|pre)>", "\n", text)
+    text = re.sub(r"<[^<>]+>", "", text)
     return html.unescape(text)

@@ -21,6 +21,11 @@ Everything lives in Postgres when LABFORGE_DATABASE_URL is set, otherwise in a S
 - Subjects: names students type are counted; the owner approves the ones everyone may pick.
 - Referrals: a new student who signs up with someone's link gets a welcome report at once, and
   the referrer gets theirs when the new student's first report is written.
+- Deleting an account (delete_account) removes everything tied to the student. What stays is a
+  keyed one-way code of the address for GONE_DAYS, so deleting and signing up again isn't a way
+  to get more free reports, and payment records without the student's identity.
+- App review: LABFORGE_REVIEW_EMAIL + LABFORGE_REVIEW_CODE let one address sign in with a fixed
+  code, for Google Play's reviewers, who can't read a college inbox. Off unless both are set.
 """
 from __future__ import annotations
 
@@ -52,6 +57,8 @@ MAX_FILE_CHARS = 20_000
 MAX_SHEET_CHARS = 30_000
 AD_TICKET_MINUTES = 15
 GAP_DAYS = 180
+GONE_DAYS = 35  # longer than any month, the longest period free reports are counted over
+RUNNING_MINUTES = 60  # a report still "being written" after this was lost in a restart
 IST = 19800  # days and months roll over at midnight in India
 
 SCHEMA = (
@@ -85,6 +92,9 @@ SCHEMA = (
     "CREATE TABLE IF NOT EXISTS lf_referrals (user_id TEXT PRIMARY KEY, referrer_id TEXT NOT NULL, "
     "ts DOUBLE PRECISION NOT NULL, rewarded INTEGER NOT NULL DEFAULT 0)",
     "CREATE INDEX IF NOT EXISTS lf_referrals_referrer ON lf_referrals (referrer_id)",
+    "CREATE TABLE IF NOT EXISTS lf_gone (key TEXT PRIMARY KEY, period TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0, "
+    "ads INTEGER NOT NULL DEFAULT 0, ts DOUBLE PRECISION NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS lf_running (job TEXT PRIMARY KEY, user_id TEXT NOT NULL, ts DOUBLE PRECISION NOT NULL)",
 )
 
 
@@ -181,6 +191,20 @@ def allowed_domains() -> list[str]:
     return [d.strip().lower().lstrip("@") for d in raw.split(",") if d.strip()]
 
 
+def review_login() -> tuple[str, str] | None:
+    """(address, code) the app store's reviewers sign in with, or None when it isn't set up."""
+    email = os.environ.get("LABFORGE_REVIEW_EMAIL", "").strip().lower()
+    code = os.environ.get("LABFORGE_REVIEW_CODE", "").strip()
+    if not EMAIL.match(email) or not re.fullmatch(r"\d{6}", code) or len(set(code)) < 3:
+        return None
+    return email, code
+
+
+def is_review(email: str) -> bool:
+    login = review_login()
+    return login is not None and login[0] == email
+
+
 def _hash(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
@@ -265,6 +289,10 @@ class Accounts:
         email = (email or "").strip().lower()
         if not EMAIL.match(email) or ".." in email:
             raise AccountError("That doesn't look like an email address.", 422)
+        if is_review(email):
+            return email
+        name, domain = email.rsplit("@", 1)
+        email = f"{name.split('+', 1)[0]}@{domain}"  # me+1@, me+2@ are one inbox: one account
         domains = allowed_domains()
         if "*" not in domains and email.rsplit("@", 1)[1] not in domains:
             wanted = " or ".join("@" + d for d in domains)
@@ -274,7 +302,7 @@ class Accounts:
     def start_code(self, email: str) -> str:
         """A fresh 6-digit code for this address. Only its keyed hash is stored."""
         now = time.time()
-        code = f"{secrets.randbelow(1_000_000):06d}"
+        code = review_login()[1] if is_review(email) else f"{secrets.randbelow(1_000_000):06d}"
         with self._lock, self._db() as conn:
             row = conn.execute("SELECT sent FROM lf_codes WHERE email = %s", (email,)).fetchone()
             if row and now - float(row[0]) < RESEND_SECONDS:
@@ -315,6 +343,8 @@ class Accounts:
                 (uuid.uuid4().hex, email, now, now, ip))
             user = self._user(conn, "email = %s", email)
             user["new"] = abs(user["created"] - now) < 0.001
+            if user["new"] and self._came_back(conn, user["id"], email, now):
+                user["new"] = False  # deleted the account and signed up again: no second welcome
             if user["blocked"]:
                 raise AccountError("This account has been blocked. Contact us if that's a mistake.", 403)
             token = secrets.token_urlsafe(32)
@@ -340,6 +370,82 @@ class Accounts:
             if not row or float(row[1]) < time.time():
                 return None
             return self._user(conn, "id = %s", row[0])
+
+    # ── deleting an account ────────────────────────────────────────
+    def delete_account(self, user_id: str) -> list[str]:
+        """Remove the student and everything tied to them. Returns the ids of their reports, so the
+        caller can delete those files and log rows too."""
+        now, period = time.time(), _period_key()
+        with self._lock, self._db() as conn:
+            user = self._user(conn, "id = %s", user_id)
+            if not user:
+                return []
+            jobs = [r[0] for r in conn.execute("SELECT DISTINCT job FROM lf_credits WHERE user_id = %s AND job <> ''",
+                                               (user_id,)).fetchall()]
+            used = -int(conn.execute("SELECT COALESCE(SUM(delta), 0) FROM lf_credits WHERE user_id = %s AND "
+                                     "kind = 'free' AND period = %s", (user_id, period)).fetchone()[0])
+            ads = int(conn.execute("SELECT COUNT(*) FROM lf_credits WHERE user_id = %s AND reason = 'ad' AND ts >= %s",
+                                   (user_id, _day_start(now))).fetchone()[0])
+            conn.execute("INSERT INTO lf_gone (key, period, used, ads, ts) VALUES (%s, %s, %s, %s, %s) "
+                         "ON CONFLICT (key) DO UPDATE SET period = excluded.period, used = excluded.used, "
+                         "ads = excluded.ads, ts = excluded.ts",
+                         (self._mac("gone", user["email"]), period, max(0, used), ads, now))
+            # Payments must stay on record; they no longer say whose they were.
+            conn.execute("UPDATE lf_orders SET user_id = '' WHERE user_id = %s", (user_id,))
+            conn.execute("UPDATE lf_gaps SET user_id = '' WHERE user_id = %s", (user_id,))
+            # The friend who invited them keeps the reward (and the place it took under their cap).
+            conn.execute("UPDATE lf_referrals SET user_id = %s WHERE user_id = %s AND rewarded <> 0",
+                         (f"gone-{uuid.uuid4().hex}", user_id))
+            conn.execute("DELETE FROM lf_referrals WHERE user_id = %s OR referrer_id = %s", (user_id, user_id))
+            conn.execute("DELETE FROM lf_flags WHERE user_id = %s OR email = %s", (user_id, user["email"]))
+            conn.execute("DELETE FROM lf_codes WHERE email = %s", (user["email"],))
+            for table in ("lf_credits", "lf_ad_tickets", "lf_running", "lf_sessions"):
+                conn.execute(f"DELETE FROM {table} WHERE user_id = %s", (user_id,))
+            conn.execute("DELETE FROM lf_users WHERE id = %s", (user_id,))
+        return jobs
+
+    def delete_by_email(self, email: str) -> list[str]:
+        """For the owner, when a student asks by email."""
+        with self._db() as conn:
+            user = self._user(conn, "email = %s", (email or "").strip().lower())
+        if not user:
+            raise AccountError("No account with that email address.", 404)
+        return self.delete_account(user["id"])
+
+    def exists(self, user_id: str) -> bool:
+        with self._db() as conn:
+            return self._user(conn, "id = %s", user_id) is not None
+
+    def _came_back(self, conn: _Conn, user_id: str, email: str, now: float) -> bool:
+        """A new account for an address deleted lately starts with what it had already used."""
+        row = conn.execute("SELECT period, used, ads, ts FROM lf_gone WHERE key = %s",
+                           (self._mac("gone", email),)).fetchone()
+        if not row or float(row[3]) < now - GONE_DAYS * 86400:
+            return False
+        insert = ("INSERT INTO lf_credits (id, user_id, delta, kind, period, reason, ts) "
+                  "VALUES (%s, %s, %s, %s, %s, %s, %s)")
+        if row[0] == _period_key(now) and int(row[1]):
+            conn.execute(insert, (uuid.uuid4().hex, user_id, -int(row[1]), "free", row[0], "carried", now))
+        if float(row[3]) >= _day_start(now):
+            for _ in range(int(row[2])):
+                conn.execute(insert, (uuid.uuid4().hex, user_id, 0, "extra", "", "ad", now))
+        return True
+
+    def purge(self) -> None:
+        """Drop what has passed its time. The privacy page promises these, so it runs every hour."""
+        now = time.time()
+        with self._db() as conn:
+            for table, column, before in (
+                ("lf_flags", "ts", now - self.flag_days() * 86400), ("lf_gaps", "ts", now - GAP_DAYS * 86400),
+                ("lf_gone", "ts", now - GONE_DAYS * 86400), ("lf_codes", "expires", now - 3600),
+                ("lf_sessions", "expires", now), ("lf_ad_tickets", "created", now - 86400),
+            ):
+                conn.execute(f"DELETE FROM {table} WHERE {column} < %s", (before,))
+            lost = conn.execute("SELECT job, user_id FROM lf_running WHERE ts < %s",
+                                (now - RUNNING_MINUTES * 60,)).fetchall()
+        for job, user_id in lost:  # the server restarted while writing these: the student gets them back
+            self.refund(user_id, job)
+            self.settled(job)
 
     def logout(self, token: str) -> None:
         if token:
@@ -384,7 +490,30 @@ class Accounts:
                     "VALUES (%s, %s, -1, %s, %s, 'report', %s, %s, %s) ON CONFLICT (uniq) DO NOTHING",
                     (uuid.uuid4().hex, user_id, kind, _period_key(), job, time.time(),
                      f"spend:{job}" if n == 0 else f"spend:{job}:{n}"))
+            conn.execute("INSERT INTO lf_running (job, user_id, ts) VALUES (%s, %s, %s) ON CONFLICT (job) DO NOTHING",
+                         (job, user_id, time.time()))
             return kind
+
+    def settled(self, job: str) -> None:
+        """The report ended, one way or the other: it can't be lost in a restart any more."""
+        with self._db() as conn:
+            conn.execute("DELETE FROM lf_running WHERE job = %s", (job,))
+
+    def paid_for(self, user_id: str, job: str) -> bool:
+        """Did this student pay for this report (or write it again from one they paid for)?"""
+        with self._db() as conn:
+            paid = conn.execute("SELECT 1 FROM lf_credits WHERE user_id = %s AND job = %s AND "
+                                "reason IN ('report', 'rewrite')", (user_id, job)).fetchone()
+            back = conn.execute("SELECT 1 FROM lf_credits WHERE user_id = %s AND job = %s AND reason = 'refund'",
+                                (user_id, job)).fetchone()
+        return paid is not None and back is None
+
+    def note_rewrite(self, user_id: str, job: str) -> None:
+        """A report written again from one already paid for: costs nothing, but it is still theirs."""
+        with self._db() as conn:
+            conn.execute("INSERT INTO lf_credits (id, user_id, delta, kind, period, reason, job, ts, uniq) "
+                         "VALUES (%s, %s, 0, 'free', %s, 'rewrite', %s, %s, %s) ON CONFLICT (uniq) DO NOTHING",
+                         (uuid.uuid4().hex, user_id, _period_key(), job, time.time(), f"rewrite:{job}"))
 
     def refund(self, user_id: str, job: str) -> None:
         """The report didn't get written: give back everything it cost (once)."""
@@ -538,6 +667,8 @@ class Accounts:
                 return False
             conn.execute("UPDATE lf_orders SET status = 'paid', payment_id = %s WHERE id = %s",
                          ((payment_id or "")[:60], order_id))
+            if not row[0]:
+                return True  # the account was deleted meanwhile: recorded as paid, for a refund by hand
             conn.execute(
                 "INSERT INTO lf_credits (id, user_id, delta, kind, period, reason, ts, uniq) "
                 "VALUES (%s, %s, %s, 'extra', '', 'purchase', %s, %s) ON CONFLICT (uniq) DO NOTHING",

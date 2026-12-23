@@ -439,6 +439,11 @@ export function Users({ token }: { token: string }) {
     void act("/api/admin/credits", { email: u.email, amount })
   }
 
+  const remove = (u: UserRow) => {
+    if (!window.confirm(`Delete the account ${u.email} and everything linked to it? This can't be undone.`)) return
+    void act("/api/admin/delete-account", { email: u.email })
+  }
+
   const q = query.trim().toLowerCase()
   const shown = (rows ?? []).filter((u) => !q || u.email.includes(q))
 
@@ -485,7 +490,8 @@ export function Users({ token }: { token: string }) {
                 <button className="link link--muted"
                   onClick={() => void act("/api/admin/block", { email: u.email, blocked: !u.blocked })}>
                   {u.blocked ? "Unblock" : "Block"}
-                </button>
+                </button>{" "}
+                <button className="link link--muted" onClick={() => remove(u)}>Delete</button>
               </td>
             </tr>
           ))}

@@ -28,6 +28,8 @@ def isolated_storage(tmp_path, monkeypatch):
     monkeypatch.setenv("LABFORGE_ACCOUNTS_DB", str(tmp_path / "accounts.sqlite3"))
     monkeypatch.setenv("LABFORGE_REQUIRE_LOGIN", "0")  # tests of sign-in turn it on themselves
     monkeypatch.setenv("LABFORGE_SECRET", "")
+    monkeypatch.setenv("LABFORGE_REVIEW_EMAIL", "")
+    monkeypatch.setenv("LABFORGE_REVIEW_CODE", "")
     monkeypatch.setenv("LABFORGE_EMAIL_DOMAINS", "cuchd.in")
     monkeypatch.setenv("LABFORGE_FREE_REPORTS", "3")
     monkeypatch.setenv("LABFORGE_FREE_PERIOD", "day")
